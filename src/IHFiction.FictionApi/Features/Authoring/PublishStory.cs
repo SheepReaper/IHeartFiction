@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
+using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Features.Discovery;
@@ -74,32 +76,52 @@ internal sealed class PublishStory(
         CancellationToken cancellationToken = default)
     {
         // Get the current author
-        var authorResult = await userService.GetAuthorAsync(claimsPrincipal, cancellationToken);
-        if (authorResult.IsFailure) return Errors.AuthorNotFound;
+        Result<Author> authorResult = await userService.GetAuthorAsync(claimsPrincipal, cancellationToken);
+        if (authorResult.IsFailure)
+        {
+            return Errors.AuthorNotFound;
+        }
 
-        var author = authorResult.Value;
+
+        Author author = authorResult.Value;
 
         // Get the story with related data
-        var story = await context.Stories
+        Story? story = await context.Stories
             .Include(s => s.Owner)
             .Include(s => s.Chapters)
             .Include(s => s.Books)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 
         if (story is null)
+        {
+
             return Errors.StoryNotFound;
+        }
 
         // Check authorization - only the story owner can publish (not collaborators)
+
         if (story.OwnerId != author.Id)
+        {
+
             return Errors.OnlyOwnerCanPublish;
+        }
 
         // Check if story is already published
+
         if (story.IsPublished)
+        {
+
             return Errors.AlreadyPublished;
+        }
 
         // Validate that the story has content to publish
+
         if (!story.HasContent && !story.HasChapters && !story.HasBooks)
+        {
+
             return Errors.NoContentToPublish;
+        }
+
 
         try
         {
@@ -139,7 +161,7 @@ internal sealed class PublishStory(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPost("stories/{id:ulid}/publish", async (
+            return builder.MapPost("stories/{id:ulid}/publish", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] PublishStoryQuery query,
                 PublishStory useCase,
@@ -147,7 +169,7 @@ internal sealed class PublishStory(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
+                Result<PublishStoryResponse> result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetPublishedStory.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])

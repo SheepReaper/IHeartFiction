@@ -10,9 +10,9 @@ internal sealed class ComponentBaseProvider : IComponentBaseProvider
     {
         List<Assembly?> assemblies = [Assembly.GetEntryAssembly(), typeof(SharedWeb._Imports).Assembly];
 
-        return [.. assemblies.Where(a => a is not null)
-        .SelectMany(a => a!.GetTypes()
-            .Where(t => typeof(Microsoft.AspNetCore.Components.ComponentBase).IsAssignableFrom(t)))
+        return [.. assemblies.Where(static a => a is not null)
+        .SelectMany(static a => a!.GetTypes()
+            .Where(static t => typeof(Microsoft.AspNetCore.Components.ComponentBase).IsAssignableFrom(t)))
             ];
     }
 }

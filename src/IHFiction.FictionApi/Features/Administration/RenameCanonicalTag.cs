@@ -10,6 +10,7 @@ using IHFiction.SharedKernel.Infrastructure;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace IHFiction.FictionApi.Features.Administration;
 
@@ -45,15 +46,24 @@ internal sealed partial class RenameCanonicalTag(
         ClaimsPrincipal principal,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(body.Reason) || body.Reason.Trim().Length < 3) return Errors.InvalidReason;
+        if (string.IsNullOrWhiteSpace(body.Reason) || body.Reason.Trim().Length < 3)
+        {
+            return Errors.InvalidReason;
+        }
 
-        var category = InputSanitizationService.SanitizeText(body.Category);
-        var subcategory = string.IsNullOrWhiteSpace(body.Subcategory)
+
+        string category = InputSanitizationService.SanitizeText(body.Category);
+        string? subcategory = string.IsNullOrWhiteSpace(body.Subcategory)
             ? null
             : InputSanitizationService.SanitizeText(body.Subcategory);
-        var value = InputSanitizationService.SanitizeText(body.Value);
-        if (string.IsNullOrWhiteSpace(category) || string.IsNullOrWhiteSpace(value)) return Errors.InvalidTag;
-        var normalizedKey = Tag.BuildNormalizedKey(category, subcategory, value);
+        string value = InputSanitizationService.SanitizeText(body.Value);
+        if (string.IsNullOrWhiteSpace(category) || string.IsNullOrWhiteSpace(value))
+        {
+            return Errors.InvalidTag;
+        }
+
+
+        string normalizedKey = Tag.BuildNormalizedKey(category, subcategory, value);
 
         if (!await context.Tags.OfType<CanonicalTag>().AnyAsync(candidate => candidate.Id == id, cancellationToken))
         {
@@ -66,17 +76,17 @@ internal sealed partial class RenameCanonicalTag(
         }
 
         RenameCanonicalTagResponse? response = null;
-        var strategy = context.Database.CreateExecutionStrategy();
+        IExecutionStrategy strategy = context.Database.CreateExecutionStrategy();
         await strategy.ExecuteInTransactionAsync(async transactionCancellationToken =>
         {
             context.ChangeTracker.Clear();
-            var tag = await context.Tags.OfType<CanonicalTag>()
+            CanonicalTag tag = await context.Tags.OfType<CanonicalTag>()
                 .Include(candidate => candidate.Synonyms)
                 .SingleAsync(candidate => candidate.Id == id, transactionCancellationToken);
-            var oldCategory = tag.Category;
-            var oldSubcategory = tag.Subcategory;
-            var oldValue = tag.Value;
-            var oldKey = tag.NormalizedKey;
+            string oldCategory = tag.Category;
+            string? oldSubcategory = tag.Subcategory;
+            string oldValue = tag.Value;
+            string oldKey = tag.NormalizedKey;
 
             tag.Rename(category, subcategory, value);
             await context.SaveChangesAsync(acceptAllChangesOnSuccess: false, transactionCancellationToken);
@@ -84,7 +94,7 @@ internal sealed partial class RenameCanonicalTag(
 
             if (!string.Equals(oldKey, normalizedKey, StringComparison.Ordinal))
             {
-                var synonym = Tag.CreateSynonym(tag, oldCategory, oldSubcategory, oldValue);
+                SynonymTag synonym = Tag.CreateSynonym(tag, oldCategory, oldSubcategory, oldValue);
                 context.Tags.Add(synonym);
                 await context.SaveChangesAsync(acceptAllChangesOnSuccess: false, transactionCancellationToken);
                 context.ChangeTracker.AcceptAllChanges();
@@ -106,13 +116,17 @@ internal sealed partial class RenameCanonicalTag(
         return response!;
     }
 
-    private static RenameCanonicalTagResponse ToResponse(CanonicalTag tag) => new(
+    private static RenameCanonicalTagResponse ToResponse(CanonicalTag tag)
+    {
+        return new(
         tag.Id,
         tag.Category,
         tag.Subcategory,
         tag.Value,
         tag.ToString(),
-        [.. tag.Synonyms.Select(synonym => synonym.ToString())]);
+        [.. tag.Synonyms.Select(static synonym => synonym.ToString())]);
+    }
+
 
     [LoggerMessage(LogLevel.Information, "Administrator {AdministratorId} renamed canonical tag {TagId}. Reason: {Reason}")]
     private partial void LogRenamed(string administratorId, Ulid tagId, string reason);
@@ -123,8 +137,10 @@ internal sealed partial class RenameCanonicalTag(
     {
         public string Name => EndpointName;
 
-        public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder) => builder
-            .MapPut("admin/tags/{id:ulid}", async (
+        public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
+        {
+            return builder
+            .MapPut("admin/tags/{id:ulid}", static async (
                 [FromRoute] Ulid id,
                 [FromBody] RenameCanonicalTagBody body,
                 RenameCanonicalTag useCase,
@@ -137,5 +153,7 @@ internal sealed partial class RenameCanonicalTag(
             .RequireAuthorization("admin")
             .WithStandardResponses()
             .Produces<RenameCanonicalTagResponse>();
+        }
+
     }
 }

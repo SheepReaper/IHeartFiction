@@ -1,6 +1,6 @@
-using Microsoft.AspNetCore.Diagnostics;
-
 using IHFiction.FictionApi.Extensions;
+
+using Microsoft.AspNetCore.Diagnostics;
 
 namespace IHFiction.FictionApi.Infrastructure;
 
@@ -13,7 +13,11 @@ internal sealed class BadHttpRequestExceptionHandler(IProblemDetailsService prob
     {
         const int statusCode = StatusCodes.Status400BadRequest;
 
-        if (exception is not BadHttpRequestException badHttpRequestException) return false;
+        if (exception is not BadHttpRequestException badHttpRequestException)
+        {
+            return false;
+        }
+
 
         logger.ValidationError(exception.Message);
 

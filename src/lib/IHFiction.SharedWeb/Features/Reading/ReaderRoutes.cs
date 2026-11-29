@@ -5,13 +5,24 @@ public static class ReaderRoutes
     public static string? ContainerDestination(LinkedOfGetPublishedWorkMetaResponse meta)
     {
         ArgumentNullException.ThrowIfNull(meta);
-        if (meta.IsDirectlyReadable) return null;
-        if (meta.DefaultReadableWorkId is { } defaultWorkId && defaultWorkId != Ulid.Empty)
-        {
-            return $"/read/{defaultWorkId}";
-        }
+        return meta.IsDirectlyReadable ? null : GetContainerDestination(meta);
+    }
 
-        if (meta.StoryId is null) return null;
+    private static string? GetContainerDestination(LinkedOfGetPublishedWorkMetaResponse meta)
+    {
+        return meta.DefaultReadableWorkId is { } defaultWorkId && defaultWorkId != Ulid.Empty
+            ? $"/read/{defaultWorkId}"
+            : GetStoryDestination(meta);
+    }
+
+    private static string? GetStoryDestination(LinkedOfGetPublishedWorkMetaResponse meta)
+    {
+        return meta.StoryId is null ? null : GetStoryRoute(meta);
+    }
+
+
+    private static string? GetStoryRoute(LinkedOfGetPublishedWorkMetaResponse meta)
+    {
         return meta.WorkType switch
         {
             "Story" => $"/stories/{meta.StoryId}",

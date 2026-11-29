@@ -11,6 +11,6 @@ internal sealed class WorkBodyConfiguration : IEntityTypeConfiguration<WorkBody>
 {
     public void Configure(EntityTypeBuilder<WorkBody> builder)
     {
-        builder.ToCollection("works").HasKey(wb => wb.Id);
+        builder.ToCollection("works").HasKey(static wb => wb.Id);
     }
 }

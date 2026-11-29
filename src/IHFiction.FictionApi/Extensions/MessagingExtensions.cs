@@ -20,32 +20,32 @@ namespace IHFiction.FictionApi.Extensions;
 
 internal static class MessagingExtensions
 {
-    public static WebApplicationBuilder AddMessagingServices(
-        this WebApplicationBuilder builder,
-        bool isBuildEnvironment)
+    extension(WebApplicationBuilder builder)
     {
-        if (isBuildEnvironment)
+        public WebApplicationBuilder AddMessagingServices(
+        bool isBuildEnvironment)
         {
+            if (isBuildEnvironment)
+            {
+                return builder;
+            }
+
+            // Resource setup is a blocking Wolverine hosted service. Gate it on Redis readiness so
+            // a rolling Swarm restart cannot terminate the API while Redis is being rescheduled.
+            builder.Services.AddHostedService<RedisStartupReadinessService>();
+
+            string fictionDbConnectionString = builder.Configuration.GetConnectionString("fiction-db")
+                ?? throw new InvalidOperationException("The fiction-db connection string is required for Wolverine persistence.");
+
+            builder.Services.AddOpenTelemetry()
+                .WithTracing(static tracing => tracing.AddSource("Wolverine"));
+
+            ConfigureWolverine(builder.Host, fictionDbConnectionString);
+
             return builder;
         }
-
-        // Resource setup is a blocking Wolverine hosted service. Gate it on Redis readiness so
-        // a rolling Swarm restart cannot terminate the API while Redis is being rescheduled.
-        builder.Services.AddHostedService<RedisStartupReadinessService>();
-
-        var fictionDbConnectionString = builder.Configuration.GetConnectionString("fiction-db")
-            ?? throw new InvalidOperationException("The fiction-db connection string is required for Wolverine persistence.");
-
-        builder.Services.AddOpenTelemetry()
-            .WithTracing(tracing =>
-            {
-                tracing.AddSource("Wolverine");
-            });
-
-        ConfigureWolverine(builder.Host, fictionDbConnectionString);
-
-        return builder;
     }
+
 
     private static void ConfigureWolverine(IHostBuilder host, string fictionDbConnectionString)
     {

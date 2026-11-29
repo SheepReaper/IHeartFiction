@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 
 using FluentAssertions;
+using FluentAssertions.Specialized;
 
 using IHFiction.FictionApi.Features.AgentAccess;
 
@@ -23,11 +24,11 @@ public sealed class AgentAssertionValidatorTests
     [Fact]
     public async Task ValidateAsync_AcceptsAllowlistedFreshVerifiedIdentity()
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var validator = CreateValidator(key, Now);
-        var assertion = CreateAssertion(key, Now, "https://api.example.test");
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        AgentAssertionValidator validator = CreateValidator(key, Now);
+        string assertion = CreateAssertion(key, Now, "https://api.example.test");
 
-        var identity = await validator.ValidateAsync(
+        ValidatedAgentIdentity identity = await validator.ValidateAsync(
             "urn:ietf:params:oauth:token-type:id-jag",
             assertion,
             TestContext.Current.CancellationToken);
@@ -40,39 +41,39 @@ public sealed class AgentAssertionValidatorTests
     [Fact]
     public async Task ValidateAsync_RejectsWrongAudienceWithProtocolError()
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var validator = CreateValidator(key, Now);
-        var assertion = CreateAssertion(key, Now, "https://other.example.test");
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        AgentAssertionValidator validator = CreateValidator(key, Now);
+        string assertion = CreateAssertion(key, Now, "https://other.example.test");
 
-        var act = () => validator.ValidateAsync(
+        Func<Task<ValidatedAgentIdentity>> act = () => validator.ValidateAsync(
             "urn:ietf:params:oauth:token-type:id-jag",
             assertion,
             TestContext.Current.CancellationToken);
 
-        var exception = await act.Should().ThrowAsync<AgentAssertionValidationException>();
+        ExceptionAssertions<AgentAssertionValidationException> exception = await act.Should().ThrowAsync<AgentAssertionValidationException>();
         exception.Which.Error.Should().Be("invalid_audience");
     }
 
     [Fact]
     public async Task ValidateAsync_RejectsStaleAuthentication()
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var validator = CreateValidator(key, Now);
-        var assertion = CreateAssertion(key, Now, "https://api.example.test", Now.AddHours(-2));
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        AgentAssertionValidator validator = CreateValidator(key, Now);
+        string assertion = CreateAssertion(key, Now, "https://api.example.test", Now.AddHours(-2));
 
-        var act = () => validator.ValidateAsync(
+        Func<Task<ValidatedAgentIdentity>> act = () => validator.ValidateAsync(
             "urn:ietf:params:oauth:token-type:id-jag",
             assertion,
             TestContext.Current.CancellationToken);
 
-        var exception = await act.Should().ThrowAsync<AgentAssertionValidationException>();
+        ExceptionAssertions<AgentAssertionValidationException> exception = await act.Should().ThrowAsync<AgentAssertionValidationException>();
         exception.Which.Error.Should().Be("login_required");
     }
 
     private static AgentAssertionValidator CreateValidator(ECDsa key, DateTimeOffset now)
     {
-        var publicParameters = key.ExportParameters(false);
-        var jwks = JsonSerializer.Serialize(new
+        ECParameters publicParameters = key.ExportParameters(false);
+        string jwks = JsonSerializer.Serialize(new
         {
             keys = new[]
             {
@@ -88,9 +89,9 @@ public sealed class AgentAssertionValidatorTests
                 },
             },
         });
-        var factory = Substitute.For<IHttpClientFactory>();
+        IHttpClientFactory factory = Substitute.For<IHttpClientFactory>();
         factory.CreateClient(Arg.Any<string>()).Returns(new HttpClient(new JsonHandler(jwks)));
-        var cache = new MemoryCache(new MemoryCacheOptions());
+        MemoryCache cache = new(new MemoryCacheOptions());
         return new AgentAssertionValidator(
             Options.Create(new AgentAuthOptions
             {
@@ -118,7 +119,7 @@ public sealed class AgentAssertionValidatorTests
         string audience,
         DateTimeOffset? authTime = null)
     {
-        var securityKey = new ECDsaSecurityKey(key) { KeyId = "provider-key" };
+        ECDsaSecurityKey securityKey = new(key) { KeyId = "provider-key" };
         return new JwtSecurityTokenHandler { MapInboundClaims = false }.CreateEncodedJwt(new SecurityTokenDescriptor
         {
             Issuer = "https://provider.example.test",
@@ -142,15 +143,22 @@ public sealed class AgentAssertionValidatorTests
 
     private sealed class JsonHandler(string json) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(json, Encoding.UTF8, "application/json"),
             });
+        }
+
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => now;
+        public override DateTimeOffset GetUtcNow()
+        {
+            return now;
+        }
+
     }
 }

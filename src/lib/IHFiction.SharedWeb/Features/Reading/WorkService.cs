@@ -22,33 +22,47 @@ public class WorkService(FictionApiClient client) : IPublishedWorkReader
         Ulid id,
         string? fields = null,
         CancellationToken cancellationToken = default
-    ) => id == Ulid.Empty
+    )
+    {
+        return id == Ulid.Empty
         ? DomainError.EmptyUlid
         : await client.GetPublishedWorkMetaAsync(id, fields, cancellationToken).HandleApiException();
+    }
+
 
     public async ValueTask<Result<LinkedOfGetPublishedWorkMetaResponse>> GetPublishedWorkMetaAsync(
         string id,
         string? fields = null,
         CancellationToken cancellationToken = default
-    ) => !Ulid.TryParse(id, out var ulid)
+    )
+    {
+        return !Ulid.TryParse(id, out Ulid ulid)
         ? DomainError.InvalidUlid
         : await GetPublishedWorkMetaAsync(ulid, fields, cancellationToken);
+    }
+
 
     public async ValueTask<Result<LinkedOfGetPublishedWorkContentResponse>> GetPublishedWorkContentAsync(
         Ulid id,
         string? fields = null,
         CancellationToken cancellationToken = default
-    ) => id == Ulid.Empty
+    )
+    {
+        return id == Ulid.Empty
         ? DomainError.EmptyUlid
         : await client.GetPublishedWorkContentAsync(id, fields, cancellationToken).HandleApiException();
+    }
+
 
     public async ValueTask<Result<LinkedOfGetPublishedWorkContentResponse>> GetPublishedWorkContentAsync(
         string id,
         string? fields = null,
         CancellationToken cancellationToken = default
-    ) => !Ulid.TryParse(id, out var ulid)
+    )
+    {
+        return !Ulid.TryParse(id, out Ulid ulid)
         ? DomainError.InvalidUlid
         : await GetPublishedWorkContentAsync(ulid, fields, cancellationToken);
-
+    }
 
 }

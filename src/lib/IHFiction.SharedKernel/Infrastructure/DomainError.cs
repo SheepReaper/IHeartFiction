@@ -11,7 +11,11 @@ public sealed record DomainError(string Code, string? Description = null)
     public static readonly DomainError EmptyUlid = new("Parsing.EmptyUlid", "The provided ULID cannot be empty.");
     public static readonly DomainError EmptyObjectId = new("Parsing.EmptyObjectId", "The provided ObjectId cannot be empty.");
 
-    public static implicit operator Result(DomainError error) => error == None ? Result.Success() : Result.Failure(error);
+    public static implicit operator Result(DomainError error)
+    {
+        return error == None ? Result.Success() : Result.Failure(error);
+    }
+
 
     public Result ToResult()
     {

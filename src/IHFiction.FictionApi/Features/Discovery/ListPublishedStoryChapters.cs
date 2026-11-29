@@ -1,8 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 
-using Microsoft.AspNetCore.Mvc;
-
 using IHFiction.Data.Contexts;
+using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Features.Reading;
@@ -11,6 +10,8 @@ using IHFiction.SharedKernel.DataShaping;
 using IHFiction.SharedKernel.Infrastructure;
 using IHFiction.SharedKernel.Linking;
 using IHFiction.SharedKernel.Pagination;
+
+using Microsoft.AspNetCore.Mvc;
 
 namespace IHFiction.FictionApi.Features.Discovery;
 
@@ -59,31 +60,42 @@ internal sealed class ListPublishedStoryChapters(
 
     public async Task<Result<PagedCollection<ListPublishedStoryChaptersItem>>> HandleAsync(
         Ulid id,
-        CancellationToken cancellationToken = default) =>
-        await HandleAsync(id, query: null, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        return await HandleAsync(id, query: null, cancellationToken);
+    }
+
 
     public async Task<Result<PagedCollection<ListPublishedStoryChaptersItem>>> HandleAsync(
         Ulid id,
         ListPublishedStoryChaptersQuery? query,
         CancellationToken cancellationToken = default)
     {
-        var story = await fictionDb.Stories.FindAsync([id], cancellationToken);
+        Story? story = await fictionDb.Stories.FindAsync([id], cancellationToken);
 
         if (story is null)
+        {
+
             return Errors.StoryNotFound;
+        }
 
         // Only allow access to published stories
+
         if (!story.IsPublished)
+        {
+
             return Errors.StoryNotPublished;
+        }
 
         // Build chapter query - only show published chapters for public access
-        var chaptersQuery = fictionDb.Chapters
+
+        IOrderedQueryable<Chapter> chaptersQuery = fictionDb.Chapters
             .Where(c => c.StoryId == id)
             .Where(c => c.PublishedAt != null)
             .OrderBy(c => c.Order)
             .ThenBy(c => c.Id);
 
-        var chapterItems = chaptersQuery.Select(c => new ListPublishedStoryChaptersItem(
+        IQueryable<ListPublishedStoryChaptersItem> chapterItems = chaptersQuery.Select(c => new ListPublishedStoryChaptersItem(
             c.Id,
             c.Title,
             c.Order,
@@ -94,7 +106,7 @@ internal sealed class ListPublishedStoryChapters(
             c.ReadCount
         ));
 
-        var pagination = string.IsNullOrWhiteSpace(query?.Fields)
+        PaginationParams? pagination = string.IsNullOrWhiteSpace(query?.Fields)
             ? null
             : new PaginationParams(Fields: query.Fields);
 
@@ -104,7 +116,7 @@ internal sealed class ListPublishedStoryChapters(
 
     internal static List<LinkItem> BuildChapterItemLinks(LinkService linker, Ulid storyId, ListPublishedStoryChaptersItem chapter)
     {
-        var chapterId = chapter.ChapterId.ToString();
+        string chapterId = chapter.ChapterId.ToString();
         return
         [
             linker.Create<GetPublishedChapterContent>("self", HttpMethods.Get, [new("id", chapterId)]),
@@ -126,7 +138,7 @@ internal sealed class ListPublishedStoryChapters(
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = (await useCase.HandleAsync(id, query, cancellationToken))
+                Result<LinkedPagedCollection<ListPublishedStoryChaptersItem>> result = (await useCase.HandleAsync(id, query, cancellationToken))
                     .WithLinks(
                         linker,
                         Name,

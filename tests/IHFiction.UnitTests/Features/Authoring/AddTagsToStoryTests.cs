@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using System.Reflection;
 
+using IHFiction.Data.Searching.Domain;
 using IHFiction.FictionApi.Features.Authoring;
 
 namespace IHFiction.UnitTests.Features.Authoring;
@@ -13,8 +15,8 @@ public class AddTagsToStoryTests
     [Fact]
     public void AddTagsToStoryBody_AllowsUpToTwoHundredTags()
     {
-        var property = typeof(AddTagsToStory.AddTagsToStoryBody).GetProperty(nameof(AddTagsToStory.AddTagsToStoryBody.Tags));
-        var maximumLength = Assert.Single(property!.GetCustomAttributes(typeof(MaxLengthAttribute), false).Cast<MaxLengthAttribute>());
+        PropertyInfo? property = typeof(AddTagsToStory.AddTagsToStoryBody).GetProperty(nameof(AddTagsToStory.AddTagsToStoryBody.Tags));
+        MaxLengthAttribute maximumLength = Assert.Single(property!.GetCustomAttributes(typeof(MaxLengthAttribute), false).Cast<MaxLengthAttribute>());
 
         Assert.Equal(200, maximumLength.Length);
     }
@@ -23,14 +25,15 @@ public class AddTagsToStoryTests
     public void AddTagsToStoryResponse_CanBeCreated()
     {
         // Arrange
-        var storyId = Ulid.NewUlid();
-        var addedTags = new List<AddTagsToStory.AddedTagItem>
-        {
+        Ulid storyId = Ulid.NewUlid();
+        List<AddTagsToStory.AddedTagItem> addedTags =
+
+        [
             new("genre", null, "fantasy", true),
             new("theme", null, "adventure", false)
-        };
+        ];
         // Act
-        var response = new AddTagsToStory.AddTagsToStoryResponse(
+        AddTagsToStory.AddTagsToStoryResponse response = new(
             storyId,
             "My Story",
             addedTags,
@@ -63,7 +66,7 @@ public class AddTagsToStoryTests
     [Fact]
     public void CanonicalTag_Rename_UpdatesDisplayValuesAndNormalizedKey()
     {
-        var tag = Data.Searching.Domain.Tag.CreateCanonical("genre", null, "Sci Fi");
+        CanonicalTag tag = Data.Searching.Domain.Tag.CreateCanonical("genre", null, "Sci Fi");
 
         tag.Rename("Genre", "Speculative", "Science-Fiction");
 

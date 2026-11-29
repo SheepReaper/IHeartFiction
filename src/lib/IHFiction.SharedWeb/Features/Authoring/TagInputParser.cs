@@ -8,12 +8,12 @@ public static class TagInputParser
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        var tags = new List<string>();
-        var normalizedKeys = new HashSet<string>(StringComparer.Ordinal);
+        List<string> tags = [];
+        HashSet<string> normalizedKeys = [with(StringComparer.Ordinal)];
 
-        foreach (var candidate in input.Split(Separators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (string candidate in input.Split(Separators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var normalizedKey = Normalize(candidate);
+            string normalizedKey = Normalize(candidate);
             if (normalizedKey.Length > 0 && normalizedKeys.Add(normalizedKey))
             {
                 tags.Add(candidate);
@@ -26,7 +26,7 @@ public static class TagInputParser
     public static string Normalize(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return string.Concat(value.Where(character => character == ':' || char.IsLetterOrDigit(character))
+        return string.Concat(value.Where(static character => character == ':' || char.IsLetterOrDigit(character))
             .Select(char.ToLowerInvariant));
     }
 }

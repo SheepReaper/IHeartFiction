@@ -21,9 +21,9 @@ internal static class RegisterAgentIdentity
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            var routes = CreateEndpointGroup(builder);
+            RouteGroupBuilder routes = CreateEndpointGroup(builder);
 
-            return routes.MapPost("/agent/identity", async (
+            return routes.MapPost("/agent/identity", static async (
                 IdentityRequest request,
                 AgentRegistrationService registrations,
                 IOptions<AgentAuthOptions> options,
@@ -31,12 +31,18 @@ internal static class RegisterAgentIdentity
                 CancellationToken cancellationToken) =>
             {
                 if (!string.Equals(request.Type, "identity_assertion", StringComparison.Ordinal))
+                {
+
                     return ProtocolError("invalid_request", "Only identity_assertion registration is supported.");
+                }
+
 
                 try
                 {
-                    var result = await registrations.RegisterAsync(request.AssertionType, request.Assertion, cancellationToken);
+                    AgentRegistrationResult result = await registrations.RegisterAsync(request.AssertionType, request.Assertion, cancellationToken);
                     if (result.IdentityAssertion is not null)
+                    {
+
                         return Results.Ok(new
                         {
                             registration_id = result.RegistrationId,
@@ -45,6 +51,8 @@ internal static class RegisterAgentIdentity
                             assertion_expires = result.AssertionExpires,
                             scopes = SupportedScopes,
                         });
+                    }
+
 
                     context.Response.Headers.WWWAuthenticate = "AgentAuth error=\"interaction_required\"";
                     return Results.Json(new
@@ -69,8 +77,13 @@ internal static class RegisterAgentIdentity
                 catch (AgentProtocolException exception)
                 {
                     if (exception.StatusCode == StatusCodes.Status401Unauthorized)
+                    {
+
                         context.Response.Headers.WWWAuthenticate =
                             $"AgentAuth error=\"{exception.Error}\", max_age=\"{(int)options.Value.ProviderAssertionMaxAge.TotalSeconds}\"";
+                    }
+
+
                     return ProtocolError(exception.Error, exception.Message, exception.StatusCode);
                 }
             }).ExcludeFromDescription();

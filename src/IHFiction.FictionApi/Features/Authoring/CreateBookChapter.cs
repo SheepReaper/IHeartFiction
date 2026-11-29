@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
@@ -111,38 +112,55 @@ internal sealed class CreateBookChapter(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
+        Result<Author> authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
 
-        if (authorResult.IsFailure) return authorResult.DomainError;
+        if (authorResult.IsFailure)
+        {
+            return authorResult.DomainError;
+        }
 
-        var author = authorResult.Value;
 
-        var book = await context.Books
+        Author author = authorResult.Value;
+
+        Book? book = await context.Books
             .Include(b => b.Chapters)
             .Include(b => b.Authors)
             .FirstOrDefaultAsync(b => b.Id == bookId, cancellationToken);
 
         if (book is null)
+        {
+
             return Errors.BookNotFound;
+        }
+
 
         if (!(book.OwnerId == author.Id || book.Authors.Any(a => a.Id == author.Id)))
+        {
+
             return Errors.NotBookOwner;
+        }
 
-        var options = markdownOptions.Value;
-        var isDevelopment = environment.IsDevelopment();
 
-        var sanitizedTitle = InputSanitizationService.SanitizeTitle(body.Title!);
-        var sanitizedContent = MarkdownSanitizer.SanitizeContent(body.Content, options, isDevelopment);
-        var sanitizedNote1 = MarkdownSanitizer.SanitizeNote(body.Note1, options, isDevelopment);
-        var sanitizedNote2 = MarkdownSanitizer.SanitizeNote(body.Note2, options, isDevelopment);
+        MarkdownOptions options = markdownOptions.Value;
+        bool isDevelopment = environment.IsDevelopment();
+
+        string sanitizedTitle = InputSanitizationService.SanitizeTitle(body.Title);
+        string sanitizedContent = MarkdownSanitizer.SanitizeContent(body.Content, options, isDevelopment);
+        string? sanitizedNote1 = MarkdownSanitizer.SanitizeNote(body.Note1, options, isDevelopment);
+        string? sanitizedNote2 = MarkdownSanitizer.SanitizeNote(body.Note2, options, isDevelopment);
 
         if (book.Chapters.Any(c => string.Equals(c.Title, sanitizedTitle, StringComparison.OrdinalIgnoreCase)))
+        {
+
             return Errors.TitleExists;
+        }
+
 
         try
         {
-            var newWorkBodyId = ObjectId.GenerateNewId();
-            var workBody = new WorkBody
+            ObjectId newWorkBodyId = ObjectId.GenerateNewId();
+            WorkBody workBody = new()
+
             {
                 Id = newWorkBodyId,
                 Content = sanitizedContent,
@@ -163,7 +181,11 @@ internal sealed class CreateBookChapter(
                 Order = book.Chapters.Select(c => c.Order).DefaultIfEmpty(-1).Max() + 1
             };
 
-            foreach (var existingAuthor in book.Authors) chapter.Authors.Add(existingAuthor);
+            foreach (Author existingAuthor in book.Authors)
+            {
+                chapter.Authors.Add(existingAuthor);
+            }
+
 
             book.Chapters.Add(chapter);
 
@@ -211,7 +233,7 @@ internal sealed class CreateBookChapter(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
+                Result<CreateBookChapterResponse> result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(created => [

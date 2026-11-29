@@ -11,7 +11,9 @@ public static class AuthorSocialLinkTypes
 
     public static IReadOnlyList<string> SupportedTypes { get; } = SponsorshipPlatforms;
 
-    public static bool IsSupported(string? value) =>
-        !string.IsNullOrWhiteSpace(value)
+    public static bool IsSupported(string? value)
+    {
+        return !string.IsNullOrWhiteSpace(value)
         && SupportedTypes.Contains(value, StringComparer.OrdinalIgnoreCase);
+    }
 }

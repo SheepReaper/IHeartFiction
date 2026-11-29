@@ -18,7 +18,11 @@ public abstract class BaseIntegrationTest(IntegrationTestWebAppFactory factory) 
 
     public async ValueTask DisposeAsync()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
 
         await DisposeAsyncCore().ConfigureAwait(false);
 

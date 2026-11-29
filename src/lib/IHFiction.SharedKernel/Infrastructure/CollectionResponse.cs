@@ -5,7 +5,11 @@ namespace IHFiction.SharedKernel.Infrastructure;
 /// </summary>
 public record CollectionResponse
 {
-    public static CollectionResponse<TData> Empty<TData>() => new(Enumerable.Empty<TData>().AsQueryable());
+    public static CollectionResponse<TData> Empty<TData>()
+    {
+        return new(Enumerable.Empty<TData>().AsQueryable());
+    }
+
 }
 
 /// <summary>

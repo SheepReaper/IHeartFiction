@@ -45,9 +45,9 @@ internal sealed class ListAdminTags(
         ListAdminTagsQuery query,
         CancellationToken cancellationToken = default)
     {
-        var search = query.Search.Trim();
+        string search = query.Search.Trim();
 
-        var tags = context.Tags
+        IQueryable<CanonicalTag> tags = context.Tags
             .AsNoTracking()
             .OfType<CanonicalTag>()
             .AsQueryable();
@@ -61,7 +61,7 @@ internal sealed class ListAdminTags(
                 tag.Synonyms.Any(synonym => EF.Functions.ILike(synonym.Value, $"%{search}%")));
         }
 
-        var projection = tags
+        IQueryable<AdminTagItem> projection = tags
             .OrderBy(tag => tag.Category)
             .ThenBy(tag => tag.Subcategory)
             .ThenBy(tag => tag.Value)
@@ -98,7 +98,7 @@ internal sealed class ListAdminTags(
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = (await useCase.HandleAsync(query, cancellationToken))
+                Result<LinkedPagedCollection<AdminTagItem>> result = (await useCase.HandleAsync(query, cancellationToken))
                     .WithLinks(linker, Name, tag => new(tag, new List<LinkItem>()), query);
 
                 return result.ToOkResult(query);

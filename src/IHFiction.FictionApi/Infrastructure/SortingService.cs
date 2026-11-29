@@ -1,6 +1,6 @@
-using Microsoft.EntityFrameworkCore;
-
 using IHFiction.FictionApi.Common;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace IHFiction.FictionApi.Infrastructure;
 
@@ -23,15 +23,20 @@ internal static class SortingService
         string sortOrder,
         string[]? allowedSortFields = null)
     {
-        var errors = new List<string>();
+        List<string> errors = [];
 
         // Validate sort order
-        if (sortOrder != "asc" && sortOrder != "desc")
+        if (sortOrder is not "asc" and not "desc")
+        {
             errors.Add("Sort order must be either 'asc' or 'desc'.");
+        }
 
         // Validate sort field if allowed fields are specified
         if (allowedSortFields != null && !allowedSortFields.Contains(sortBy, StringComparer.OrdinalIgnoreCase))
+        {
             errors.Add($"Sort field '{sortBy}' is not allowed. Allowed fields: {string.Join(", ", allowedSortFields)}.");
+        }
+
 
         return errors;
     }
@@ -54,7 +59,7 @@ internal static class SortingService
         string[]? allowedSortFields = null)
     {
         // Use InputSanitizationService for sanitization
-        var (cleanSortBy, cleanSortOrder) = InputSanitizationService.SanitizeSortParameters(
+        (string? cleanSortBy, string? cleanSortOrder) = InputSanitizationService.SanitizeSortParameters(
             sortBy, sortOrder, defaultSortBy, defaultSortOrder, allowedSortFields);
 
         return (cleanSortBy, cleanSortOrder);
@@ -77,9 +82,10 @@ internal static class SortingService
         string defaultSortOrder = "desc",
         string[]? allowedSortFields = null)
     {
-        var normalizedParams = NormalizeSortParameters(sortBy, sortOrder, defaultSortBy, defaultSortOrder, allowedSortFields);
-        var errors = ValidateSortParameters(normalizedParams.sortBy, normalizedParams.sortOrder, allowedSortFields);
-        
+        (string sortBy, string sortOrder) normalizedParams = NormalizeSortParameters(sortBy, sortOrder, defaultSortBy, defaultSortOrder, allowedSortFields);
+        IEnumerable<string> errors = ValidateSortParameters(normalizedParams.sortBy, normalizedParams.sortOrder, allowedSortFields);
+
+
         return (normalizedParams, errors);
     }
 }

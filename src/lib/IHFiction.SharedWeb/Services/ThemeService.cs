@@ -15,7 +15,7 @@ public sealed class ThemeService(IJSRuntime js)
     {
         try
         {
-            var initialTheme = await js.InvokeAsync<string>("theme.getTheme", cancellationToken);
+            string initialTheme = await js.InvokeAsync<string>("theme.getTheme", cancellationToken);
             if (!string.IsNullOrEmpty(initialTheme) && CurrentTheme != initialTheme)
             {
                 CurrentTheme = initialTheme;
@@ -33,7 +33,8 @@ public sealed class ThemeService(IJSRuntime js)
     private async Task SetThemeAsync(string theme, CancellationToken cancellationToken)
     {
         if (CurrentTheme != theme)
-        {   
+        {
+
             try
             {
                 await js.InvokeVoidAsync("theme.setTheme", cancellationToken, theme);
@@ -47,7 +48,11 @@ public sealed class ThemeService(IJSRuntime js)
         }
     }
 
-    public Task ToggleThemeAsync(CancellationToken cancellationToken = default) => SetThemeAsync(CurrentTheme == "light" ? "dark" : "light", cancellationToken);
+    public Task ToggleThemeAsync(CancellationToken cancellationToken = default)
+    {
+        return SetThemeAsync(CurrentTheme == "light" ? "dark" : "light", cancellationToken);
+    }
+
 }
 
 public class ThemeChangedEventArgs(string theme) : EventArgs

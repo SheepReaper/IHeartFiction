@@ -12,7 +12,11 @@ public record PagedCollectionResponse(
     bool HasPreviousPage
 ) : CollectionResponse<object>(Data)
 {
-    public static new PagedCollectionResponse<TData> Empty<TData>() => new(Enumerable.Empty<TData>().AsQueryable(), 0, 1, 0, 0, false, false);
+    public static new PagedCollectionResponse<TData> Empty<TData>()
+    {
+        return new(Enumerable.Empty<TData>().AsQueryable(), 0, 1, 0, 0, false, false);
+    }
+
 };
 
 /// <summary>

@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Infrastructure;
@@ -19,7 +20,7 @@ internal sealed class RegisterAsAuthor(
     KeycloakAdminService keycloakAdminService,
     UserService userService) : IUseCase, INameEndpoint<RegisterAsAuthor>
 {
-    const string? ClientId = "fiction-api";
+    private const string? ClientId = "fiction-api";
 
     internal static class Errors
     {
@@ -72,21 +73,33 @@ internal sealed class RegisterAsAuthor(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var userResult = await userService.GetOrCreateUserAsync(claimsPrincipal, cancellationToken);
+        Result<User> userResult = await userService.GetOrCreateUserAsync(claimsPrincipal, cancellationToken);
 
-        if (userResult.IsFailure) return userResult.DomainError;
+        if (userResult.IsFailure)
+        {
+            return userResult.DomainError;
+        }
 
-        var user = userResult.Value;
 
-        var roleAssignResult = await keycloakAdminService.AssignRoleToUserAsync(user.UserId, "author", ClientId, cancellationToken);
+        User user = userResult.Value;
 
-        if (roleAssignResult.IsFailure) return roleAssignResult.DomainError;
+        Result roleAssignResult = await keycloakAdminService.AssignRoleToUserAsync(user.UserId, "author", ClientId, cancellationToken);
 
-        var authorResult = await userService.PromoteToAuthorAsync(user, cancellationToken);
+        if (roleAssignResult.IsFailure)
+        {
+            return roleAssignResult.DomainError;
+        }
 
-        if (authorResult.IsFailure) return authorResult.DomainError;
 
-        var author = authorResult.Value;
+        Result<Author> authorResult = await userService.PromoteToAuthorAsync(user, cancellationToken);
+
+        if (authorResult.IsFailure)
+        {
+            return authorResult.DomainError;
+        }
+
+
+        Author author = authorResult.Value;
 
         return new RegisterAsAuthorResponse(
             author.Id,
@@ -108,7 +121,7 @@ internal sealed class RegisterAsAuthor(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPost("me/author", async (
+            return builder.MapPost("me/author", static async (
                 [AsParameters] RegisterAsAuthorQuery query,
                 [FromBody] RegisterAsAuthorBody body,
                 RegisterAsAuthor useCase,
@@ -116,7 +129,7 @@ internal sealed class RegisterAsAuthor(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(claimsPrincipal, cancellationToken);
+                Result<RegisterAsAuthorResponse> result = await useCase.HandleAsync(claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetOwnAuthorProfile.EndpointName)

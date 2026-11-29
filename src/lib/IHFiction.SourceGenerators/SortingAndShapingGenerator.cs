@@ -14,7 +14,7 @@ public sealed class SortingAndShapingGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var candidates = context.SyntaxProvider
+        IncrementalValueProvider<ImmutableArray<DiscoveredTypeMetadata>> candidates = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (node, _) => IsCandidateTypeDeclaration(node),
                 transform: static (ctx, _) => InspectTypeDeclaration(ctx))
@@ -32,7 +32,7 @@ public sealed class SortingAndShapingGenerator : IIncrementalGenerator
 
     private static DiscoveredTypeMetadata? InspectTypeDeclaration(GeneratorSyntaxContext context)
     {
-        var typeDeclaration = (TypeDeclarationSyntax)context.Node;
+        TypeDeclarationSyntax typeDeclaration = (TypeDeclarationSyntax)context.Node;
         if (context.SemanticModel.GetDeclaredSymbol(typeDeclaration) is not INamedTypeSymbol typeSymbol)
         {
             return null;
@@ -43,14 +43,14 @@ public sealed class SortingAndShapingGenerator : IIncrementalGenerator
             return null;
         }
 
-        var containingNamespace = typeSymbol.ContainingNamespace?.ToDisplayString();
+        string? containingNamespace = typeSymbol.ContainingNamespace?.ToDisplayString();
         if (containingNamespace is null || !containingNamespace.StartsWith("IHFiction.FictionApi", StringComparison.Ordinal))
         {
             return null;
         }
 
-        var shapedTargets = ExtractShapedTargetTypes(typeSymbol);
-        var sortableMappings = ExtractSortableMappings(typeSymbol);
+        List<ShapedTypeInfo> shapedTargets = ExtractShapedTargetTypes(typeSymbol);
+        List<SortablePropertyInfo> sortableMappings = ExtractSortableMappings(typeSymbol);
 
         if (shapedTargets.Count == 0 && sortableMappings.Count == 0)
         {
@@ -62,20 +62,20 @@ public sealed class SortingAndShapingGenerator : IIncrementalGenerator
             : null;
 
         return new DiscoveredTypeMetadata(
-            shapedTargets.ToImmutableArray(),
+            [.. shapedTargets],
             sortableOwnerTypeName,
-            sortableMappings.ToImmutableArray());
+            [.. sortableMappings]);
     }
 
     private static List<ShapedTypeInfo> ExtractShapedTargetTypes(INamedTypeSymbol typeSymbol)
     {
-        var results = new List<ShapedTypeInfo>();
+        List<ShapedTypeInfo> results = [];
 
-        foreach (var member in typeSymbol.GetMembers())
+        foreach (ISymbol member in typeSymbol.GetMembers())
         {
-            foreach (var attribute in member.GetAttributes())
+            foreach (AttributeData attribute in member.GetAttributes())
             {
-                var targetType = TryGetShapedTargetType(attribute);
+                INamedTypeSymbol? targetType = TryGetShapedTargetType(attribute);
                 if (targetType is not null)
                 {
                     results.Add(BuildShapedTypeInfo(targetType));
@@ -83,13 +83,13 @@ public sealed class SortingAndShapingGenerator : IIncrementalGenerator
             }
         }
 
-        foreach (var ctor in typeSymbol.InstanceConstructors)
+        foreach (IMethodSymbol ctor in typeSymbol.InstanceConstructors)
         {
-            foreach (var param in ctor.Parameters)
+            foreach (IParameterSymbol param in ctor.Parameters)
             {
-                foreach (var attribute in param.GetAttributes())
+                foreach (AttributeData attribute in param.GetAttributes())
                 {
-                    var targetType = TryGetShapedTargetType(attribute);
+                    INamedTypeSymbol? targetType = TryGetShapedTargetType(attribute);
                     if (targetType is not null)
                     {
                         results.Add(BuildShapedTypeInfo(targetType));
@@ -103,50 +103,51 @@ public sealed class SortingAndShapingGenerator : IIncrementalGenerator
 
     private static INamedTypeSymbol? TryGetShapedTargetType(AttributeData attribute)
     {
-        var attrClass = attribute.AttributeClass;
+        INamedTypeSymbol? attrClass = attribute.AttributeClass;
         if (attrClass is null)
         {
             return null;
         }
 
-        var display = attrClass.OriginalDefinition.ToDisplayString();
-        if (!display.StartsWith(ShapesTypeAttributeMetadataMask, StringComparison.Ordinal))
-        {
-            return null;
-        }
+        string display = attrClass.OriginalDefinition.ToDisplayString();
+        return display.StartsWith(ShapesTypeAttributeMetadataMask, StringComparison.Ordinal)
+            ? GetShapedTargetType(attrClass, attribute)
+            : null;
+    }
 
-        if (attrClass.IsGenericType && attrClass.TypeArguments.Length == 1 && attrClass.TypeArguments[0] is INamedTypeSymbol genericTarget)
-        {
-            return genericTarget;
-        }
+    private static INamedTypeSymbol? GetShapedTargetType(INamedTypeSymbol attrClass, AttributeData attribute)
+    {
+        return attrClass.IsGenericType && attrClass.TypeArguments.Length == 1 && attrClass.TypeArguments[0] is INamedTypeSymbol genericTarget
+            ? genericTarget
+            : GetConstructorTargetType(attribute);
+    }
 
-        if (attribute.ConstructorArguments.Length == 1 && attribute.ConstructorArguments[0].Value is INamedTypeSymbol typeofTarget)
-        {
-            return typeofTarget;
-        }
 
-        return null;
+    private static INamedTypeSymbol? GetConstructorTargetType(AttributeData attribute)
+    {
+        return attribute.ConstructorArguments.Length == 1 && attribute.ConstructorArguments[0].Value is INamedTypeSymbol typeofTarget
+            ? typeofTarget
+            : null;
     }
 
     private static ShapedTypeInfo BuildShapedTypeInfo(INamedTypeSymbol targetType)
     {
-        var fullName = targetType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var properties = GetPublicInstanceProperties(targetType)
-            .Select(p => p.Name)
-            .Distinct(StringComparer.Ordinal)
-            .ToImmutableArray();
+        string fullName = targetType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        ImmutableArray<string> properties = [.. GetPublicInstanceProperties(targetType)
+            .Select(static p => p.Name)
+            .Distinct(StringComparer.Ordinal)];
 
         return new ShapedTypeInfo(fullName, properties);
     }
 
     private static IEnumerable<IPropertySymbol> GetPublicInstanceProperties(INamedTypeSymbol typeSymbol)
     {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var current = typeSymbol;
+        HashSet<string> seen = [with(StringComparer.Ordinal)];
+        INamedTypeSymbol? current = typeSymbol;
 
         while (current is not null && current.SpecialType != SpecialType.System_Object)
         {
-            foreach (var member in current.GetMembers().OfType<IPropertySymbol>())
+            foreach (IPropertySymbol member in current.GetMembers().OfType<IPropertySymbol>())
             {
                 if (member.DeclaredAccessibility == Accessibility.Public &&
                     !member.IsStatic &&
@@ -164,18 +165,18 @@ public sealed class SortingAndShapingGenerator : IIncrementalGenerator
 
     private static List<SortablePropertyInfo> ExtractSortableMappings(INamedTypeSymbol typeSymbol)
     {
-        var mappings = new List<SortablePropertyInfo>();
-        var seenFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<SortablePropertyInfo> mappings = [];
+        HashSet<string> seenFields = [with(StringComparer.OrdinalIgnoreCase)];
 
         // 1. Check public instance properties for [Sortable]
-        foreach (var prop in typeSymbol.GetMembers().OfType<IPropertySymbol>())
+        foreach (IPropertySymbol prop in typeSymbol.GetMembers().OfType<IPropertySymbol>())
         {
             if (prop.DeclaredAccessibility != Accessibility.Public || prop.IsStatic)
             {
                 continue;
             }
 
-            var sortableAttr = prop.GetAttributes().FirstOrDefault(IsSortableAttribute);
+            AttributeData? sortableAttr = prop.GetAttributes().FirstOrDefault(IsSortableAttribute);
             if (sortableAttr is not null && seenFields.Add(prop.Name))
             {
                 mappings.Add(ParseSortableAttribute(prop.Name, sortableAttr));
@@ -183,11 +184,11 @@ public sealed class SortingAndShapingGenerator : IIncrementalGenerator
         }
 
         // 2. Check record primary constructor parameters for [Sortable] (in case [Sortable] was applied without `property:`)
-        foreach (var ctor in typeSymbol.InstanceConstructors)
+        foreach (IMethodSymbol ctor in typeSymbol.InstanceConstructors)
         {
-            foreach (var param in ctor.Parameters)
+            foreach (IParameterSymbol param in ctor.Parameters)
             {
-                var sortableAttr = param.GetAttributes().FirstOrDefault(IsSortableAttribute);
+                AttributeData? sortableAttr = param.GetAttributes().FirstOrDefault(IsSortableAttribute);
                 if (sortableAttr is not null && seenFields.Add(param.Name))
                 {
                     mappings.Add(ParseSortableAttribute(param.Name, sortableAttr));
@@ -218,7 +219,7 @@ public sealed class SortingAndShapingGenerator : IIncrementalGenerator
             reverse = ctorReverse;
         }
 
-        foreach (var namedArg in attribute.NamedArguments)
+        foreach (KeyValuePair<string, TypedConstant> namedArg in attribute.NamedArguments)
         {
             if (namedArg.Key == "TargetProperty" && namedArg.Value.Value is string namedTarget && !string.IsNullOrWhiteSpace(namedTarget))
             {
@@ -243,26 +244,24 @@ public sealed class SortingAndShapingGenerator : IIncrementalGenerator
             return;
         }
 
-        var shapedTypes = discovered
-            .SelectMany(d => d.ShapedTypes)
-            .GroupBy(s => s.FullTypeName, StringComparer.Ordinal)
-            .Select(g => g.First())
-            .OrderBy(s => s.FullTypeName, StringComparer.Ordinal)
-            .ToList();
+        List<ShapedTypeInfo> shapedTypes = [.. discovered
+            .SelectMany(static d => d.ShapedTypes)
+            .GroupBy(static s => s.FullTypeName, StringComparer.Ordinal)
+            .Select(static g => g.First())
+            .OrderBy(static s => s.FullTypeName, StringComparer.Ordinal)];
 
-        var sortableTypes = discovered
-            .Where(d => d.SortableOwnerTypeName is not null && !d.SortableProperties.IsEmpty)
-            .GroupBy(d => d.SortableOwnerTypeName!, StringComparer.Ordinal)
-            .Select(g => g.First())
-            .OrderBy(d => d.SortableOwnerTypeName, StringComparer.Ordinal)
-            .ToList();
+        List<DiscoveredTypeMetadata> sortableTypes = [.. discovered
+            .Where(static d => d.SortableOwnerTypeName is not null && !d.SortableProperties.IsEmpty)
+            .GroupBy(static d => d.SortableOwnerTypeName, StringComparer.Ordinal)
+            .Select(static g => g.First())
+            .OrderBy(static d => d.SortableOwnerTypeName, StringComparer.Ordinal)];
 
         if (shapedTypes.Count == 0 && sortableTypes.Count == 0)
         {
             return;
         }
 
-        var sb = new StringBuilder();
+        StringBuilder sb = new();
         sb.AppendLine("// <auto-generated />");
         sb.AppendLine("#nullable enable");
         sb.AppendLine();
@@ -280,15 +279,15 @@ public sealed class SortingAndShapingGenerator : IIncrementalGenerator
         sb.AppendLine("    internal static void Initialize()");
         sb.AppendLine("    {");
 
-        foreach (var shaped in shapedTypes)
+        foreach (ShapedTypeInfo shaped in shapedTypes)
         {
-            var propsLiteral = string.Join(", ", shaped.PropertyNames.Select(p => $"\"{p}\""));
+            string propsLiteral = string.Join(", ", shaped.PropertyNames.Select(static p => $"\"{p}\""));
             sb.AppendLine($"        DataShapingService.RegisterShaper<{shaped.FullTypeName}>(");
             sb.AppendLine($"            new string[] {{ {propsLiteral} }},");
             sb.AppendLine("            static (source, activeFields, target) =>");
             sb.AppendLine("            {");
 
-            foreach (var prop in shaped.PropertyNames)
+            foreach (string prop in shaped.PropertyNames)
             {
                 sb.AppendLine($"                if (activeFields is null || activeFields.Contains(\"{prop}\"))");
                 sb.AppendLine("                {");
@@ -300,15 +299,15 @@ public sealed class SortingAndShapingGenerator : IIncrementalGenerator
             sb.AppendLine();
         }
 
-        foreach (var sortable in sortableTypes)
+        foreach (DiscoveredTypeMetadata sortable in sortableTypes)
         {
             sb.AppendLine($"        SortMappingRegistry.Register<{sortable.SortableOwnerTypeName}>(");
             sb.AppendLine("            new SortMapping[]");
             sb.AppendLine("            {");
 
-            foreach (var mapping in sortable.SortableProperties)
+            foreach (SortablePropertyInfo mapping in sortable.SortableProperties)
             {
-                var reverseLiteral = mapping.Reverse ? "true" : "false";
+                string reverseLiteral = mapping.Reverse ? "true" : "false";
                 sb.AppendLine($"                new SortMapping(\"{mapping.SortField}\", \"{mapping.PropertyName}\", {reverseLiteral}),");
             }
 

@@ -13,8 +13,11 @@ public static class AuthMdContent
     }
 
     [SuppressMessage("Design", "CA1054:URI-like parameters should not be strings", Justification = "Overload with System.Uri is provided")]
-    public static string Generate(string resourceUrl, string authorityUrl) =>
-        Generate(resourceUrl, resourceUrl, authorityUrl);
+    public static string Generate(string resourceUrl, string authorityUrl)
+    {
+        return Generate(resourceUrl, resourceUrl, authorityUrl);
+    }
+
 
     [SuppressMessage("Design", "CA1054:URI-like parameters should not be strings", Justification = "Overload with System.Uri is provided")]
     public static string Generate(string resourceUrl, string agentIssuerUrl, string keycloakAuthorityUrl)
@@ -23,9 +26,9 @@ public static class AuthMdContent
         ArgumentNullException.ThrowIfNull(agentIssuerUrl);
         ArgumentNullException.ThrowIfNull(keycloakAuthorityUrl);
 
-        var resource = resourceUrl.TrimEnd('/');
-        var issuer = agentIssuerUrl.TrimEnd('/');
-        var keycloak = keycloakAuthorityUrl.TrimEnd('/');
+        string resource = resourceUrl.TrimEnd('/');
+        string issuer = agentIssuerUrl.TrimEnd('/');
+        string keycloak = keycloakAuthorityUrl.TrimEnd('/');
 
         return $$"""
 # auth.md - IHeartFiction agent authentication

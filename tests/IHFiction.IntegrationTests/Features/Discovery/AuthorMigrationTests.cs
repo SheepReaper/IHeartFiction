@@ -28,7 +28,7 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
     {
         // Act - Migrations should have been applied in BaseIntegrationTest
         // Use EF Core to check if we can query the Authors table
-        var authorCount = await _dbContext.Authors.CountAsync(cancellationToken: TestContext.Current.CancellationToken);
+        int authorCount = await _dbContext.Authors.CountAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert - If we can count authors, the schema is correct
         authorCount.Should().BeGreaterThanOrEqualTo(0);
@@ -38,7 +38,7 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
     public async Task Users_Table_HasCorrectColumns()
     {
         // Act - Check the actual table name (users with discriminator for Authors)
-        var columns = await _dbContext.Database
+        List<string> columns = await _dbContext.Database
             .SqlQueryRaw<string>("""
                 SELECT column_name
                 FROM information_schema.columns
@@ -61,7 +61,7 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
     public async Task Users_Table_HasCorrectIndexes()
     {
         // Act - Check indexes on the actual table name
-        var indexes = await _dbContext.Database
+        List<string> indexes = await _dbContext.Database
             .SqlQueryRaw<string>("""
                 SELECT indexname
                 FROM pg_indexes
@@ -70,7 +70,7 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
             .ToListAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        indexes.Should().Contain(i => i.Contains("pk_")); // Primary key index (EF Core naming)
+        indexes.Should().Contain(static i => i.Contains("pk_")); // Primary key index (EF Core naming)
         // Add assertions for other expected indexes
     }
 
@@ -78,7 +78,8 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
     public async Task Authors_PrimaryKey_IsUlid()
     {
         // Arrange
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Primary Key Test",
@@ -93,16 +94,17 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
         author.Id.Should().NotBe(Ulid.Empty);
 
         // Verify the ULID is stored correctly in PostgreSQL
-        var storedAuthor = await _dbContext.Authors.FindAsync([author.Id], TestContext.Current.CancellationToken);
+        Author? storedAuthor = await _dbContext.Authors.FindAsync([author.Id], TestContext.Current.CancellationToken);
         storedAuthor.Should().NotBeNull();
-        storedAuthor!.Id.Should().Be(author.Id);
+        storedAuthor.Id.Should().Be(author.Id);
     }
 
     [Fact]
     public async Task Authors_UpdatedAt_HasCorrectConstraints()
     {
         // Arrange
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "UpdatedAt Test",
@@ -117,7 +119,7 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
         author.UpdatedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(5));
 
         // Verify UpdatedAt is stored as UTC in PostgreSQL using EF Core query
-        var storedAuthor = await _dbContext.Authors
+        DateTime storedAuthor = await _dbContext.Authors
             .Where(a => a.Id == author.Id)
             .Select(a => a.UpdatedAt)
             .FirstOrDefaultAsync(cancellationToken: TestContext.Current.CancellationToken);
@@ -129,7 +131,8 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
     public async Task Profile_EmbeddedEntity_StoredCorrectly()
     {
         // Arrange
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Profile Test",
@@ -147,14 +150,15 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
             .FirstOrDefaultAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         storedAuthor.Should().NotBeNull();
-        storedAuthor!.Bio.Should().Be("Testing embedded profile entity");
+        storedAuthor.Bio.Should().Be("Testing embedded profile entity");
     }
 
     [Fact]
     public async Task Authors_SoftDelete_WorksWithDeletedAt()
     {
         // Arrange
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Soft Delete Test",
@@ -169,9 +173,9 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        var deletedAuthor = await _dbContext.Authors.FindAsync([author.Id], TestContext.Current.CancellationToken);
+        Author? deletedAuthor = await _dbContext.Authors.FindAsync([author.Id], TestContext.Current.CancellationToken);
         deletedAuthor.Should().NotBeNull();
-        deletedAuthor!.DeletedAt.Should().NotBeNull();
+        deletedAuthor.DeletedAt.Should().NotBeNull();
         deletedAuthor.DeletedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(5));
     }
 
@@ -179,8 +183,9 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
     public async Task Database_SupportsLargeTextFields()
     {
         // Arrange
-        var largeBio = new string('A', 10000); // 10KB bio
-        var author = new Author
+        string largeBio = new('A', 10000); // 10KB bio
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Large Text Test",
@@ -192,9 +197,9 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        var storedAuthor = await _dbContext.Authors.FindAsync([author.Id], TestContext.Current.CancellationToken);
+        Author? storedAuthor = await _dbContext.Authors.FindAsync([author.Id], TestContext.Current.CancellationToken);
         storedAuthor.Should().NotBeNull();
-        storedAuthor!.Profile.Bio.Should().HaveLength(10000);
+        storedAuthor.Profile.Bio.Should().HaveLength(10000);
         storedAuthor.Profile.Bio.Should().Be(largeBio);
     }
 
@@ -202,10 +207,11 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
     public async Task Database_HandlesUnicodeCorrectly()
     {
         // Arrange
-        var unicodeName = "测试作者 🎭 Tëst Âuthör";
-        var unicodeBio = "This bio contains various Unicode: 中文, العربية, русский, 🎨📚🖋️";
+        string unicodeName = "测试作者 🎭 Tëst Âuthör";
+        string unicodeBio = "This bio contains various Unicode: 中文, العربية, русский, 🎨📚🖋️";
 
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = unicodeName,
@@ -217,9 +223,9 @@ public class AuthorMigrationTests : BaseIntegrationTest, IConfigureServices<Auth
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        var storedAuthor = await _dbContext.Authors.FindAsync([author.Id], TestContext.Current.CancellationToken);
+        Author? storedAuthor = await _dbContext.Authors.FindAsync([author.Id], TestContext.Current.CancellationToken);
         storedAuthor.Should().NotBeNull();
-        storedAuthor!.Name.Should().Be(unicodeName);
+        storedAuthor.Name.Should().Be(unicodeName);
         storedAuthor.Profile.Bio.Should().Be(unicodeBio);
     }
 

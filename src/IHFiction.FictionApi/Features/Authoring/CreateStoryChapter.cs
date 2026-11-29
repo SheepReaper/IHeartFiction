@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
@@ -112,47 +113,64 @@ internal sealed class CreateStoryChapter(
         CancellationToken cancellationToken = default)
     {
         // Authorize story access using centralized authorization service
-        var authResult = await authorizationService.AuthorizeStoryAccessAsync(
+        Result<StoryAuthorizationResult> authResult = await authorizationService.AuthorizeStoryAccessAsync(
             id, claimsPrincipal, StoryAccessLevel.Edit, includeDeleted: false, cancellationToken);
 
-        if (authResult.IsFailure) return authResult.DomainError;
+        if (authResult.IsFailure)
+        {
+            return authResult.DomainError;
+        }
 
         // Reload story with additional data needed for chapter creation
-        var story = await context.Stories
+
+        Story? story = await context.Stories
             .Include(s => s.Authors)
             .Include(s => s.Chapters)
             .Include(s => s.Books)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 
         if (story is null)
+        {
+
             return CommonErrors.Story.NotFound;
+        }
 
         // Validate story structure - stories with direct content or books cannot have chapters
+
         if (story.HasContent || story.HasBooks)
+        {
+
             return Errors.InvalidStoryStructure;
+        }
 
         // Sanitize input using markdown-aware sanitization
-        var options = markdownOptions.Value;
-        var isDevelopment = environment.IsDevelopment();
 
-        var sanitizedTitle = SanitizeTitle(body.Title!);
-        var sanitizedContent = MarkdownSanitizer.SanitizeContent(body.Content, options, isDevelopment);
-        var sanitizedNote1 = MarkdownSanitizer.SanitizeNote(body.Note1, options, isDevelopment);
-        var sanitizedNote2 = MarkdownSanitizer.SanitizeNote(body.Note2, options, isDevelopment);
+        MarkdownOptions options = markdownOptions.Value;
+        bool isDevelopment = environment.IsDevelopment();
+
+        string sanitizedTitle = SanitizeTitle(body.Title!);
+        string sanitizedContent = MarkdownSanitizer.SanitizeContent(body.Content, options, isDevelopment);
+        string? sanitizedNote1 = MarkdownSanitizer.SanitizeNote(body.Note1, options, isDevelopment);
+        string? sanitizedNote2 = MarkdownSanitizer.SanitizeNote(body.Note2, options, isDevelopment);
 
         // Check if a chapter with this title already exists in the story
-        var existingChapter = story.Chapters.FirstOrDefault(c =>
+        Chapter? existingChapter = story.Chapters.FirstOrDefault(c =>
             string.Equals(c.Title, sanitizedTitle, StringComparison.OrdinalIgnoreCase));
 
         if (existingChapter is not null)
+        {
+
             return Errors.TitleExists;
+        }
+
 
         try
         {
-            var newWorkBodyId = ObjectId.GenerateNewId();
+            ObjectId newWorkBodyId = ObjectId.GenerateNewId();
 
             // Create the chapter content first
-            var workBody = new WorkBody
+            WorkBody workBody = new()
+
             {
                 Id = newWorkBodyId,
                 Content = sanitizedContent,
@@ -175,9 +193,13 @@ internal sealed class CreateStoryChapter(
             };
 
             // Add the author and owner as collaborators on the chapter
-            foreach (var existingAuthor in story.Authors) chapter.Authors.Add(existingAuthor);
+            foreach (Author existingAuthor in story.Authors)
+            {
+                chapter.Authors.Add(existingAuthor);
+            }
 
             // Add the chapter to the story
+
             story.Chapters.Add(chapter);
 
             // Save changes to PostgreSQL
@@ -212,7 +234,7 @@ internal sealed class CreateStoryChapter(
     private static string SanitizeTitle(string title)
     {
         // Trim and normalize whitespace
-        var sanitized = ValidationRegexPatterns.ConsecutiveWhitespace().Replace(title.Trim(), " ");
+        string sanitized = ValidationRegexPatterns.ConsecutiveWhitespace().Replace(title.Trim(), " ");
         return sanitized;
     }
     public static string EndpointName => nameof(CreateStoryChapter);
@@ -234,7 +256,7 @@ internal sealed class CreateStoryChapter(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
+                Result<CreateStoryChapterResponse> result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(created => [

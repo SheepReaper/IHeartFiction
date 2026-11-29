@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Reflection;
 
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Features.AccountManagement;
@@ -16,26 +17,26 @@ public class UpdateAuthorProfileTests
     public void UpdateAuthorProfileRequest_Bio_HasCorrectValidationAttributes()
     {
         // Arrange
-        var requestType = typeof(UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody);
-        var bioProperty = requestType.GetProperty("Bio");
+        Type requestType = typeof(UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody);
+        PropertyInfo? bioProperty = requestType.GetProperty("Bio");
 
         // Act
-        var attributes = bioProperty?.GetCustomAttributes(true);
+        object[]? attributes = bioProperty?.GetCustomAttributes(true);
 
         // Assert
         Assert.NotNull(bioProperty);
         Assert.NotNull(attributes);
-        Assert.Contains(attributes, a => a is StringLengthAttribute);
-        Assert.Contains(attributes, a => a is NoExcessiveWhitespaceAttribute);
-        Assert.Contains(attributes, a => a is NoHarmfulContentAttribute);
+        Assert.Contains(attributes, static a => a is StringLengthAttribute);
+        Assert.Contains(attributes, static a => a is NoExcessiveWhitespaceAttribute);
+        Assert.Contains(attributes, static a => a is NoHarmfulContentAttribute);
 
         // Verify StringLength configuration
-        var stringLengthAttr = attributes.OfType<StringLengthAttribute>().First();
+        StringLengthAttribute stringLengthAttr = attributes.OfType<StringLengthAttribute>().First();
         Assert.Equal(2000, stringLengthAttr.MaximumLength);
         Assert.Equal(10, stringLengthAttr.MinimumLength);
 
         // Verify NoExcessiveWhitespace configuration
-        var whitespaceAttr = attributes.OfType<NoExcessiveWhitespaceAttribute>().First();
+        NoExcessiveWhitespaceAttribute whitespaceAttr = attributes.OfType<NoExcessiveWhitespaceAttribute>().First();
         Assert.Equal(5, whitespaceAttr.MaxConsecutiveWhitespace);
     }
 
@@ -43,10 +44,10 @@ public class UpdateAuthorProfileTests
     public void UpdateAuthorProfileRequest_RecordEquality_WorksCorrectly()
     {
         // Arrange
-        var bio = "Test bio content";
-        var request1 = new UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody(bio);
-        var request2 = new UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody(bio);
-        var request3 = new UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody("Different bio");
+        string bio = "Test bio content";
+        UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody request1 = new(bio);
+        UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody request2 = new(bio);
+        UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody request3 = new("Different bio");
 
         // Act & Assert
         Assert.Equal(request1, request2);
@@ -65,10 +66,10 @@ public class UpdateAuthorProfileBusinessLogicTests
     public void InputSanitizationService_SanitizeBio_NormalizesWhitespace()
     {
         // Arrange
-        var bioWithExcessiveWhitespace = "This bio has     too many spaces    in a row.";
+        string bioWithExcessiveWhitespace = "This bio has     too many spaces    in a row.";
 
         // Act
-        var sanitized = InputSanitizationService.SanitizeBio(bioWithExcessiveWhitespace);
+        string? sanitized = InputSanitizationService.SanitizeBio(bioWithExcessiveWhitespace);
 
         // Assert
         Assert.NotNull(sanitized);
@@ -80,10 +81,10 @@ public class UpdateAuthorProfileBusinessLogicTests
     public void InputSanitizationService_SanitizeBio_PreservesMarkdown()
     {
         // Arrange
-        var markdownBio = "I'm a writer who loves **bold text** and *italic text*.";
+        string markdownBio = "I'm a writer who loves **bold text** and *italic text*.";
 
         // Act
-        var sanitized = InputSanitizationService.SanitizeBio(markdownBio);
+        string? sanitized = InputSanitizationService.SanitizeBio(markdownBio);
 
         // Assert
         Assert.Contains("**bold text**", sanitized);
@@ -97,7 +98,7 @@ public class UpdateAuthorProfileBusinessLogicTests
         string? nullBio = null;
 
         // Act
-        var sanitized = InputSanitizationService.SanitizeBio(nullBio);
+        string? sanitized = InputSanitizationService.SanitizeBio(nullBio);
 
         // Assert
         Assert.Null(sanitized);
@@ -107,10 +108,10 @@ public class UpdateAuthorProfileBusinessLogicTests
     public void InputSanitizationService_SanitizeBio_HandlesEmptyInput()
     {
         // Arrange
-        var emptyBio = "";
+        string emptyBio = "";
 
         // Act
-        var sanitized = InputSanitizationService.SanitizeBio(emptyBio);
+        string? sanitized = InputSanitizationService.SanitizeBio(emptyBio);
 
         // Assert
         Assert.Null(sanitized); // SanitizeOptionalText returns null for empty input
@@ -120,10 +121,10 @@ public class UpdateAuthorProfileBusinessLogicTests
     public void InputSanitizationService_SanitizeBio_HandlesWhitespaceOnlyInput()
     {
         // Arrange
-        var whitespaceOnlyBio = "   \t\n   ";
+        string whitespaceOnlyBio = "   \t\n   ";
 
         // Act
-        var sanitized = InputSanitizationService.SanitizeBio(whitespaceOnlyBio);
+        string? sanitized = InputSanitizationService.SanitizeBio(whitespaceOnlyBio);
 
         // Assert
         Assert.Null(sanitized); // SanitizeOptionalText returns null for whitespace-only input
@@ -133,10 +134,10 @@ public class UpdateAuthorProfileBusinessLogicTests
     public void InputSanitizationService_SanitizeBio_TrimsAndNormalizesWhitespace()
     {
         // Arrange
-        var bioWithWhitespace = "  This is a bio with   extra spaces  and  tabs\t\t  ";
+        string bioWithWhitespace = "  This is a bio with   extra spaces  and  tabs\t\t  ";
 
         // Act
-        var sanitized = InputSanitizationService.SanitizeBio(bioWithWhitespace);
+        string? sanitized = InputSanitizationService.SanitizeBio(bioWithWhitespace);
 
         // Assert
         Assert.NotNull(sanitized);
@@ -147,10 +148,10 @@ public class UpdateAuthorProfileBusinessLogicTests
     public void InputSanitizationService_SanitizeBio_PreservesLineBreaks()
     {
         // Arrange
-        var multilineBio = "# About Me\n\nI write   fantasy.\nSecond   line.";
+        string multilineBio = "# About Me\n\nI write   fantasy.\nSecond   line.";
 
         // Act
-        var sanitized = InputSanitizationService.SanitizeBio(multilineBio);
+        string? sanitized = InputSanitizationService.SanitizeBio(multilineBio);
 
         // Assert
         Assert.NotNull(sanitized);

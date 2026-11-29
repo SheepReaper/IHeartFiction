@@ -1,4 +1,5 @@
 using IHFiction.SharedWeb.Features.Authoring;
+
 namespace IHFiction.UnitTests.Features.Authoring;
 
 public sealed class TagInputParserTests
@@ -8,7 +9,7 @@ public sealed class TagInputParserTests
     {
         const string input = "genre:Science Fiction, theme:Found Family;warning:Graphic Violence\r\nuniverse:Alternate Earth";
 
-        var tags = TagInputParser.Parse(input);
+        IReadOnlyList<string> tags = TagInputParser.Parse(input);
 
         Assert.Equal(
             ["genre:Science Fiction", "theme:Found Family", "warning:Graphic Violence", "universe:Alternate Earth"],
@@ -20,7 +21,7 @@ public sealed class TagInputParserTests
     {
         const string input = "genre:Science Fiction,, Genre:science-fiction ;\n";
 
-        var tags = TagInputParser.Parse(input);
+        IReadOnlyList<string> tags = TagInputParser.Parse(input);
 
         Assert.Equal(["genre:Science Fiction"], tags);
     }

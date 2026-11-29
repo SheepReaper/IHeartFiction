@@ -3,8 +3,10 @@ using System.Security.Claims;
 using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.FictionApi.Common;
+using IHFiction.SharedKernel.Infrastructure;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IHFiction.IntegrationTests.Features.Discovery;
@@ -28,17 +30,17 @@ public class AsNoTrackingBugTests : BaseIntegrationTest, IConfigureServices<AsNo
         // This test verifies that the bug has been fixed by showing tracked entities work correctly
 
         // Arrange
-        var testUserId = Guid.NewGuid();
-        var originalBio = "Original bio content.";
+        Guid testUserId = Guid.NewGuid();
+        string originalBio = "Original bio content.";
         await CreateTestAuthorAsync(testUserId, "Test Author", originalBio);
 
         // Act - Get a tracked entity (without AsNoTracking)
-        var trackedAuthor = await _dbContext.Authors
+        Author trackedAuthor = await _dbContext.Authors
             .Include(a => a.Profile)
             .FirstAsync(a => a.UserId == testUserId, cancellationToken: TestContext.Current.CancellationToken);
 
         // Verify the entity is tracked
-        var entry = _dbContext.Entry(trackedAuthor);
+        EntityEntry<Author> entry = _dbContext.Entry(trackedAuthor);
         Assert.Equal(EntityState.Unchanged, entry.State);
 
         // Modify the tracked entity
@@ -49,7 +51,7 @@ public class AsNoTrackingBugTests : BaseIntegrationTest, IConfigureServices<AsNo
         // This is the correct behavior for owned entities
 
         // Save changes
-        var changesSaved = await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        int changesSaved = await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Assert - Changes should be saved because entity is tracked
         // Note: Even though EntityState may not show Modified, SaveChanges() detects and saves owned entity changes
@@ -57,7 +59,7 @@ public class AsNoTrackingBugTests : BaseIntegrationTest, IConfigureServices<AsNo
 
         // Verify the database was updated
         // using var verificationContext = _scope.ServiceProvider.GetKeyedService<FictionDbContext>(nameof(AsNoTrackingBugTests)) ?? throw new Exception("DbContext not found");
-        var persistedAuthor = await _dbContext.Authors
+        Author persistedAuthor = await _dbContext.Authors
             .Include(a => a.Profile)
             .AsNoTracking()
             .FirstAsync(a => a.UserId == testUserId, cancellationToken: TestContext.Current.CancellationToken);
@@ -72,37 +74,37 @@ public class AsNoTrackingBugTests : BaseIntegrationTest, IConfigureServices<AsNo
         // This test verifies that UserService now returns tracked entities
 
         // Arrange
-        var testUserId = Guid.NewGuid();
-        var originalBio = "Original bio for UserService test.";
+        Guid testUserId = Guid.NewGuid();
+        string originalBio = "Original bio for UserService test.";
         await CreateTestAuthorAsync(testUserId, "Test Author", originalBio);
 
-        var userService = new UserService(_dbContext);
+        UserService userService = new(_dbContext);
 
-        var claims = new ClaimsPrincipal(new ClaimsIdentity([
+        ClaimsPrincipal claims = new(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, testUserId.ToString())
         ], "test"));
 
         // Act - Get author through UserService
-        var authorResult = await userService.GetAuthorAsync(claims, TestContext.Current.CancellationToken);
+        Result<Author> authorResult = await userService.GetAuthorAsync(claims, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(authorResult.IsSuccess);
-        var author = authorResult.Value;
+        Author author = authorResult.Value;
 
         // Verify the entity is tracked
-        var entry = _dbContext.Entry(author);
+        EntityEntry<Author> entry = _dbContext.Entry(author);
         Assert.Equal(EntityState.Unchanged, entry.State);
 
         // Modify and save
         author.Profile.Bio = "Modified through UserService.";
-        var changesSaved = await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        int changesSaved = await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Verify changes were saved
         Assert.True(changesSaved > 0);
 
         // Verify persistence
         // using var verificationContext = _scope.ServiceProvider.GetKeyedService<FictionDbContext>(nameof(AsNoTrackingBugTests)) ?? throw new Exception("DbContext not found");
-        var persistedAuthor = await _dbContext.Authors
+        Author persistedAuthor = await _dbContext.Authors
             .Include(a => a.Profile)
             .AsNoTracking()
             .FirstAsync(a => a.UserId == testUserId, cancellationToken: TestContext.Current.CancellationToken);
@@ -116,24 +118,24 @@ public class AsNoTrackingBugTests : BaseIntegrationTest, IConfigureServices<AsNo
         // This test demonstrates different EntityState values and their implications
 
         // Arrange
-        var testUserId = Guid.NewGuid();
+        Guid testUserId = Guid.NewGuid();
         await CreateTestAuthorAsync(testUserId, "Test Author", "Original bio.");
 
         // Test 1: Tracked entity
-        var trackedAuthor = await _dbContext.Authors
+        Author trackedAuthor = await _dbContext.Authors
             .Include(a => a.Profile)
             .FirstAsync(a => a.UserId == testUserId, cancellationToken: TestContext.Current.CancellationToken);
 
-        var trackedEntry = _dbContext.Entry(trackedAuthor);
+        EntityEntry<Author> trackedEntry = _dbContext.Entry(trackedAuthor);
         Assert.Equal(EntityState.Unchanged, trackedEntry.State);
 
         // Test 2: Untracked entity (AsNoTracking)
-        var untrackedAuthor = await _dbContext.Authors
+        Author untrackedAuthor = await _dbContext.Authors
             .Include(a => a.Profile)
             .AsNoTracking()
             .FirstAsync(a => a.UserId == testUserId, cancellationToken: TestContext.Current.CancellationToken);
 
-        var untrackedEntry = _dbContext.Entry(untrackedAuthor);
+        EntityEntry<Author> untrackedEntry = _dbContext.Entry(untrackedAuthor);
         Assert.Equal(EntityState.Detached, untrackedEntry.State);
 
         // Test 3: Modify tracked entity
@@ -146,14 +148,15 @@ public class AsNoTrackingBugTests : BaseIntegrationTest, IConfigureServices<AsNo
         Assert.Equal(EntityState.Detached, untrackedEntry.State); // Still detached
 
         // Test 5: Save changes
-        var changesSaved = await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        int changesSaved = await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         Assert.True(changesSaved > 0); // Only tracked changes are saved
         Assert.Equal(EntityState.Unchanged, trackedEntry.State); // Back to unchanged after save
     }
 
     private async Task<Author> CreateTestAuthorAsync(Guid userId, string name, string bio)
     {
-        var author = new Author
+        Author author = new()
+
         {
             UserId = userId,
             Name = name,

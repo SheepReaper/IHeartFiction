@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace IHFiction.SharedWeb;
 
@@ -8,9 +9,9 @@ public partial class FictionApiClient
         string id,
         CancellationToken cancellationToken = default)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, BuildStoryCoverUri(id));
+        using HttpRequestMessage request = new(HttpMethod.Get, BuildStoryCoverUri(id));
 
-        var response = await _httpClient
+        HttpResponseMessage response = await _httpClient
             .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
         return response;
@@ -18,7 +19,7 @@ public partial class FictionApiClient
 
     private Uri BuildStoryCoverUri(string id)
     {
-        var urlBuilder = new System.Text.StringBuilder();
+        StringBuilder urlBuilder = new();
         urlBuilder.Append("stories/");
         urlBuilder.Append(Uri.EscapeDataString(ConvertToString(id, CultureInfo.InvariantCulture)));
         urlBuilder.Append("/cover");

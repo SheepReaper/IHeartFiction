@@ -3,6 +3,7 @@ using FluentAssertions;
 using IHFiction.SharedKernel.Infrastructure;
 using IHFiction.SharedWeb;
 using IHFiction.SharedWeb.Features.Reading;
+
 namespace IHFiction.UnitTests.Features.Reading;
 
 public sealed class MarkdownReaderServiceTests
@@ -10,17 +11,17 @@ public sealed class MarkdownReaderServiceTests
     [Fact]
     public async Task ResolveAsync_DirectWork_LoadsItsContent()
     {
-        var workId = Ulid.NewUlid();
-        var meta = CreateMeta(workId, isDirectlyReadable: true);
-        var content = CreateContent(workId, "Complete body");
-        var reader = new FakePublishedWorkReader { ContentResults = { [workId] = content } };
+        Ulid workId = Ulid.NewUlid();
+        LinkedOfGetPublishedWorkMetaResponse meta = CreateMeta(workId, isDirectlyReadable: true);
+        LinkedOfGetPublishedWorkContentResponse content = CreateContent(workId, "Complete body");
+        FakePublishedWorkReader reader = new() { ContentResults = { [workId] = content } };
 
-        var result = await new MarkdownReaderService(reader)
+        Result<MarkdownReaderModel> result = await new MarkdownReaderService(reader)
             .ResolveAsync(workId.ToString(), meta, TestContext.Current.CancellationToken);
 
         result.IsSuccess.Should().BeTrue();
         result.Value.Should().NotBeNull();
-        var model = result.Value!;
+        MarkdownReaderModel model = result.Value;
         model.WorkId.Should().Be(workId.ToString());
         model.Content.Should().BeSameAs(content);
     }
@@ -28,22 +29,23 @@ public sealed class MarkdownReaderServiceTests
     [Fact]
     public async Task ResolveAsync_ContainerWork_RejectsWithoutFetchingAnotherWork()
     {
-        var storyId = Ulid.NewUlid();
-        var chapterId = Ulid.NewUlid();
-        var storyMeta = CreateMeta(
+        Ulid storyId = Ulid.NewUlid();
+        Ulid chapterId = Ulid.NewUlid();
+        LinkedOfGetPublishedWorkMetaResponse storyMeta = CreateMeta(
             storyId,
             isDirectlyReadable: false,
             defaultReadableWorkId: chapterId,
             readableChildren: [CreateChild(chapterId)]);
-        var chapterMeta = CreateMeta(chapterId, isDirectlyReadable: true);
-        var content = CreateContent(chapterId, "First chapter body");
-        var reader = new FakePublishedWorkReader
+        LinkedOfGetPublishedWorkMetaResponse chapterMeta = CreateMeta(chapterId, isDirectlyReadable: true);
+        LinkedOfGetPublishedWorkContentResponse content = CreateContent(chapterId, "First chapter body");
+        FakePublishedWorkReader reader = new()
+
         {
             MetaResults = { [chapterId] = chapterMeta },
             ContentResults = { [chapterId] = content }
         };
 
-        var result = await new MarkdownReaderService(reader)
+        Result<MarkdownReaderModel> result = await new MarkdownReaderService(reader)
             .ResolveAsync(storyId.ToString(), storyMeta, TestContext.Current.CancellationToken);
 
         result.IsFailure.Should().BeTrue();
@@ -55,30 +57,30 @@ public sealed class MarkdownReaderServiceTests
     [Fact]
     public async Task ResolveAsync_NonReadableWork_ReturnsUnavailable()
     {
-        var storyId = Ulid.NewUlid();
-        var storyMeta = CreateMeta(
+        Ulid storyId = Ulid.NewUlid();
+        LinkedOfGetPublishedWorkMetaResponse storyMeta = CreateMeta(
             storyId,
             isDirectlyReadable: false,
             defaultReadableWorkId: Ulid.NewUlid(),
             readableChildren: [CreateChild(Ulid.NewUlid())]);
 
-        var result = await new MarkdownReaderService(new FakePublishedWorkReader())
+        Result<MarkdownReaderModel> result = await new MarkdownReaderService(new FakePublishedWorkReader())
             .ResolveAsync(storyId.ToString(), storyMeta, TestContext.Current.CancellationToken);
 
         result.IsFailure.Should().BeTrue();
         result.DomainError.Should().NotBeNull();
-        result.DomainError!.Code.Should().Be("MarkdownReader.NoReadableContent");
+        result.DomainError.Code.Should().Be("MarkdownReader.NoReadableContent");
     }
 
     [Fact]
     public async Task ResolveAsync_ContentFailure_PreservesApiError()
     {
-        var workId = Ulid.NewUlid();
-        var meta = CreateMeta(workId, isDirectlyReadable: true);
-        var expected = new DomainError("WorkContent.NotPublished", "Work is not published.");
-        var reader = new FakePublishedWorkReader { ContentErrors = { [workId] = expected } };
+        Ulid workId = Ulid.NewUlid();
+        LinkedOfGetPublishedWorkMetaResponse meta = CreateMeta(workId, isDirectlyReadable: true);
+        DomainError expected = new("WorkContent.NotPublished", "Work is not published.");
+        FakePublishedWorkReader reader = new() { ContentErrors = { [workId] = expected } };
 
-        var result = await new MarkdownReaderService(reader)
+        Result<MarkdownReaderModel> result = await new MarkdownReaderService(reader)
             .ResolveAsync(workId.ToString(), meta, TestContext.Current.CancellationToken);
 
         result.IsFailure.Should().BeTrue();
@@ -88,12 +90,12 @@ public sealed class MarkdownReaderServiceTests
     [Fact]
     public async Task ResolveAsync_CanceledRequest_PropagatesCancellation()
     {
-        var workId = Ulid.NewUlid();
-        var meta = CreateMeta(workId, isDirectlyReadable: true);
-        using var cancellation = new CancellationTokenSource();
+        Ulid workId = Ulid.NewUlid();
+        LinkedOfGetPublishedWorkMetaResponse meta = CreateMeta(workId, isDirectlyReadable: true);
+        using CancellationTokenSource cancellation = new();
         await cancellation.CancelAsync();
 
-        var action = () => new MarkdownReaderService(new FakePublishedWorkReader())
+        Func<Task<Result<MarkdownReaderModel>>> action = () => new MarkdownReaderService(new FakePublishedWorkReader())
             .ResolveAsync(workId.ToString(), meta, cancellation.Token)
             .AsTask();
 
@@ -104,34 +106,46 @@ public sealed class MarkdownReaderServiceTests
         Ulid id,
         bool isDirectlyReadable,
         Ulid? defaultReadableWorkId = null,
-        ICollection<ReadableWorkItem>? readableChildren = null) => new()
+        ICollection<ReadableWorkItem>? readableChildren = null)
     {
-        Id = id,
-        Title = $"Work {id}",
-        WorkType = isDirectlyReadable ? "Chapter" : "Story",
-        ReaderKind = isDirectlyReadable ? "Chapter" : "MultiChapter",
-        IsDirectlyReadable = isDirectlyReadable,
-        DefaultReadableWorkId = defaultReadableWorkId,
-        ReadableChildren = readableChildren ?? [],
-        Authors = [],
-        Links = []
-    };
+        return new()
+        {
+            Id = id,
+            Title = $"Work {id}",
+            WorkType = isDirectlyReadable ? "Chapter" : "Story",
+            ReaderKind = isDirectlyReadable ? "Chapter" : "MultiChapter",
+            IsDirectlyReadable = isDirectlyReadable,
+            DefaultReadableWorkId = defaultReadableWorkId,
+            ReadableChildren = readableChildren ?? [],
+            Authors = [],
+            Links = []
+        };
+    }
 
-    private static ReadableWorkItem CreateChild(Ulid id) => new()
-    {
-        Id = id,
-        Title = $"Chapter {id}",
-        Order = 0
-    };
 
-    private static LinkedOfGetPublishedWorkContentResponse CreateContent(Ulid id, string body) => new()
+    private static ReadableWorkItem CreateChild(Ulid id)
     {
-        Id = id,
-        Title = $"Work {id}",
-        WorkType = "Chapter",
-        Content = body,
-        Links = []
-    };
+        return new()
+        {
+            Id = id,
+            Title = $"Chapter {id}",
+            Order = 0
+        };
+    }
+
+
+    private static LinkedOfGetPublishedWorkContentResponse CreateContent(Ulid id, string body)
+    {
+        return new()
+        {
+            Id = id,
+            Title = $"Work {id}",
+            WorkType = "Chapter",
+            Content = body,
+            Links = []
+        };
+    }
+
 
     private sealed class FakePublishedWorkReader : IPublishedWorkReader
     {
@@ -147,7 +161,7 @@ public sealed class MarkdownReaderServiceTests
             CancellationToken cancellationToken = default)
         {
             MetaCalls++;
-            return ValueTask.FromResult(MetaResults.TryGetValue(id, out var value)
+            return ValueTask.FromResult(MetaResults.TryGetValue(id, out LinkedOfGetPublishedWorkMetaResponse? value)
                 ? Result.Success(value)
                 : Result.Failure<LinkedOfGetPublishedWorkMetaResponse>(DomainError.NotFound));
         }
@@ -159,7 +173,7 @@ public sealed class MarkdownReaderServiceTests
         {
             ContentCalls++;
             cancellationToken.ThrowIfCancellationRequested();
-            return ValueTask.FromResult(ContentResults.TryGetValue(id, out var value)
+            return ValueTask.FromResult(ContentResults.TryGetValue(id, out LinkedOfGetPublishedWorkContentResponse? value)
                 ? Result.Success(value)
                 : Result.Failure<LinkedOfGetPublishedWorkContentResponse>(
                     ContentErrors.GetValueOrDefault(id, DomainError.NotFound)));

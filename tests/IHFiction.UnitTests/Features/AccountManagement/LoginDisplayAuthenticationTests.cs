@@ -13,20 +13,28 @@ public sealed class LoginDisplayAuthenticationTests
     [InlineData(true)]
     public async Task SwitchingAccount_ClearsRenderedAvatarWhenProfileHasNoEmailOrFails(bool fail)
     {
-        var client = Substitute.For<FictionApiClient>(new HttpClient());
-        var next = new TaskCompletionSource<LinkedOfGetOwnUserProfileResponse>();
+        FictionApiClient client = Substitute.For<FictionApiClient>(new HttpClient());
+        TaskCompletionSource<LinkedOfGetOwnUserProfileResponse> next = new();
         client.GetOwnUserProfileAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new LinkedOfGetOwnUserProfileResponse { GravatarEmail = "first@example.test" }), next.Task);
-        await using var host = new AuthenticationComponentHost(typeof(LoginDisplay), client);
+        await using AuthenticationComponentHost host = new(typeof(LoginDisplay), client);
         await host.Renderer.Dispatcher.InvokeAsync(async () =>
         {
             await host.RenderAsync(AuthenticationComponentHost.State("first"));
             await host.HydrateAsync();
             Assert.Contains("gravatar.com/avatar/", host.Root.ToHtmlString());
             await host.ChangeAuthenticationAsync(AuthenticationComponentHost.State("second"));
-            var load = host.HydrateAsync(false);
-            if (fail) next.SetException(new ApiException("Failed", 500, "", new Dictionary<string, IEnumerable<string>>(), null));
-            else next.SetResult(new LinkedOfGetOwnUserProfileResponse());
+            Task load = host.HydrateAsync(false);
+            if (fail)
+            {
+                next.SetException(new ApiException("Failed", 500, "", new Dictionary<string, IEnumerable<string>>(), null));
+            }
+            else
+            {
+                next.SetResult(new LinkedOfGetOwnUserProfileResponse());
+            }
+
+
             await load;
             Assert.DoesNotContain("gravatar.com/avatar/", host.Root.ToHtmlString());
         });
@@ -35,15 +43,15 @@ public sealed class LoginDisplayAuthenticationTests
     [Fact]
     public async Task OldProfileCompletesAfterAccountChange_DoesNotRestoreOldAvatar()
     {
-        var client = Substitute.For<FictionApiClient>(new HttpClient());
-        var old = new TaskCompletionSource<LinkedOfGetOwnUserProfileResponse>();
+        FictionApiClient client = Substitute.For<FictionApiClient>(new HttpClient());
+        TaskCompletionSource<LinkedOfGetOwnUserProfileResponse> old = new();
         client.GetOwnUserProfileAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(old.Task, Task.FromResult(new LinkedOfGetOwnUserProfileResponse()));
-        await using var host = new AuthenticationComponentHost(typeof(LoginDisplay), client);
+        await using AuthenticationComponentHost host = new(typeof(LoginDisplay), client);
         await host.Renderer.Dispatcher.InvokeAsync(async () =>
         {
             await host.RenderAsync(AuthenticationComponentHost.State("first"));
-            var initial = host.HydrateAsync();
+            Task initial = host.HydrateAsync();
             await host.ChangeAuthenticationAsync(AuthenticationComponentHost.State("second"));
             await host.HydrateAsync(false);
             old.SetResult(new LinkedOfGetOwnUserProfileResponse { GravatarEmail = "first@example.test" });

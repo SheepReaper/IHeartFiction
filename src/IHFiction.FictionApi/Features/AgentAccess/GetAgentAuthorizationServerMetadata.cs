@@ -24,12 +24,12 @@ internal static class GetAgentAuthorizationServerMetadata
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            builder.MapMethods(AuthorizationServerPattern, [HttpMethods.Head], () => Results.Ok()).ExcludeFromDescription();
+            builder.MapMethods(AuthorizationServerPattern, [HttpMethods.Head], static () => Results.Ok()).ExcludeFromDescription();
 
-            return builder.MapGet(AuthorizationServerPattern, (IOptions<AgentAuthOptions> options) =>
+            return builder.MapGet(AuthorizationServerPattern, static (IOptions<AgentAuthOptions> options) =>
             {
-                var issuer = options.Value.Issuer!.AbsoluteUri.TrimEnd('/');
-                var skill = options.Value.SkillUri!.AbsoluteUri;
+                string issuer = options.Value.Issuer!.AbsoluteUri.TrimEnd('/');
+                string skill = options.Value.SkillUri!.AbsoluteUri;
                 return Results.Json(new
                 {
                     issuer,

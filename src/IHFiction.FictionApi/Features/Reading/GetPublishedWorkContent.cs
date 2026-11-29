@@ -57,23 +57,23 @@ internal sealed class GetPublishedWorkContent(
         Ulid id,
         CancellationToken cancellationToken = default)
     {
-        var story = await context.Stories
+        Story? story = await context.Stories
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 
         if (story is not null)
         {
-            var hasChapters = await context.Chapters
+            bool hasChapters = await context.Chapters
                 .AsNoTracking()
                 .AnyAsync(c => c.StoryId == story.Id, cancellationToken);
-            var hasBooks = await context.Books
+            bool hasBooks = await context.Books
                 .AsNoTracking()
                 .AnyAsync(b => b.StoryId == story.Id, cancellationToken);
 
             return await GetStoryContentAsync(story, hasChapters, hasBooks, cancellationToken);
         }
 
-        var chapter = await context.Chapters
+        Chapter? chapter = await context.Chapters
             .Include(c => c.Story)
             .Include(c => c.Book)
                 .ThenInclude(b => b!.Story)
@@ -85,7 +85,7 @@ internal sealed class GetPublishedWorkContent(
             return await GetChapterContentAsync(chapter, cancellationToken);
         }
 
-        var bookExists = await context.Books
+        bool bookExists = await context.Books
             .AsNoTracking()
             .AnyAsync(b => b.Id == id, cancellationToken);
 
@@ -115,7 +115,7 @@ internal sealed class GetPublishedWorkContent(
             return Errors.NoContent;
         }
 
-        var workBody = await workBodies
+        WorkBody? workBody = await workBodies
             .Find(wb => wb.Id == story.WorkBodyId)
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -142,7 +142,7 @@ internal sealed class GetPublishedWorkContent(
         Chapter chapter,
         CancellationToken cancellationToken)
     {
-        var story = chapter.Story ?? chapter.Book?.Story;
+        Story? story = chapter.Story ?? chapter.Book?.Story;
         if (story is null)
         {
             return CommonErrors.Story.NotFound;
@@ -163,7 +163,7 @@ internal sealed class GetPublishedWorkContent(
             return Errors.NoContent;
         }
 
-        var workBody = await workBodies
+        WorkBody? workBody = await workBodies
             .Find(wb => wb.Id == chapter.WorkBodyId)
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -190,16 +190,17 @@ internal sealed class GetPublishedWorkContent(
 
     internal static List<LinkItem> BuildWorkContentLinks(LinkService linker, GetPublishedWorkContentResponse workContent)
     {
-        var workId = workContent.Id.ToString();
-        var links = new List<LinkItem>
-        {
+        string workId = workContent.Id.ToString();
+        List<LinkItem> links =
+
+        [
             linker.Create<GetPublishedWorkContent>("self", HttpMethods.Get, [new("id", workId)]),
             linker.Create<GetPublishedWorkMeta>("meta", HttpMethods.Get, [new("id", workId)])
-        };
+        ];
 
         if (workContent.StoryId is { } storyId)
         {
-            var storyIdString = storyId.ToString();
+            string storyIdString = storyId.ToString();
             links.Add(linker.Create<GetPublishedStory>("story", HttpMethods.Get, [new("id", storyIdString)]));
 
             if (string.Equals(workContent.WorkType, nameof(Chapter), StringComparison.OrdinalIgnoreCase))
@@ -224,7 +225,7 @@ internal sealed class GetPublishedWorkContent(
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, cancellationToken);
+                Result<GetPublishedWorkContentResponse> result = await useCase.HandleAsync(id, cancellationToken);
 
                 return result
                     .WithLinks(workContent => BuildWorkContentLinks(linker, workContent))

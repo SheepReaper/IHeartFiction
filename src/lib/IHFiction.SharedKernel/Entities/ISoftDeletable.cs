@@ -4,5 +4,5 @@ public interface ISoftDeletable
 {
     DateTime? DeletedAt { get; set; }
 
-    public bool IsDeleted => DeletedAt.HasValue;
+    bool IsDeleted => DeletedAt.HasValue;
 }

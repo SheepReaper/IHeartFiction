@@ -14,22 +14,28 @@ public class ObjectIdJsonConverter : JsonConverter<ObjectId>
             return default;
         }
 
-        if (reader.TokenType != JsonTokenType.String && reader.TokenType != JsonTokenType.PropertyName)
+        if (reader.TokenType is not JsonTokenType.String and not JsonTokenType.PropertyName)
         {
             throw new JsonException("Expected string");
         }
 
-        var value = reader.GetString();
+        string? value = reader.GetString();
 
-        if (value?.Length != 24) throw new JsonException("ObjectId invalid: length must be 24");
+        return value?.Length != 24
+            ? throw new JsonException("ObjectId invalid: length must be 24")
+            : ParseObjectId(value);
+    }
 
-        return ObjectId.TryParse(value, out var objectId) ? objectId : throw new JsonException("ObjectId invalid: failed to parse");
+    private static ObjectId ParseObjectId(string value)
+    {
+        return ObjectId.TryParse(value, out ObjectId objectId) ? objectId : throw new JsonException("ObjectId invalid: failed to parse");
     }
 
     public override void Write(Utf8JsonWriter writer, ObjectId value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);
-        
+
+
         writer.WriteStringValue(value.ToString());
     }
 }

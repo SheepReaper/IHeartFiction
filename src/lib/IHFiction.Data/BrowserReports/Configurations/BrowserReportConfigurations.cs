@@ -1,7 +1,7 @@
+using IHFiction.Data.BrowserReports.Domain;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-
-using IHFiction.Data.BrowserReports.Domain;
 
 namespace IHFiction.Data.BrowserReports.Configurations;
 
@@ -11,61 +11,61 @@ internal sealed class CspViolationReportRecordConfiguration : IEntityTypeConfigu
     {
         builder.ToTable("csp_violation_reports");
 
-        builder.Property(report => report.Fingerprint)
+        builder.Property(static report => report.Fingerprint)
             .HasColumnName("fingerprint")
             .HasMaxLength(64);
 
-        builder.Property(report => report.EffectiveDirective)
+        builder.Property(static report => report.EffectiveDirective)
             .HasColumnName("effective_directive")
             .HasMaxLength(200);
 
-        builder.Property(report => report.BlockedResource)
+        builder.Property(static report => report.BlockedResource)
             .HasColumnName("blocked_url")
             .HasMaxLength(2000);
 
-        builder.Property(report => report.DocumentResource)
+        builder.Property(static report => report.DocumentResource)
             .HasColumnName("document_url")
             .HasMaxLength(2000);
 
-        builder.Property(report => report.SourceFile)
+        builder.Property(static report => report.SourceFile)
             .HasColumnName("source_file")
             .HasMaxLength(2000);
 
-        builder.Property(report => report.StatusCode)
+        builder.Property(static report => report.StatusCode)
             .HasColumnName("status_code");
 
-        builder.Property(report => report.Disposition)
+        builder.Property(static report => report.Disposition)
             .HasColumnName("disposition")
             .HasMaxLength(50);
 
-        builder.Property(report => report.OriginalPolicy)
+        builder.Property(static report => report.OriginalPolicy)
             .HasColumnName("original_policy")
             .HasMaxLength(4000);
 
-        builder.Property(report => report.FirstSeenAt)
+        builder.Property(static report => report.FirstSeenAt)
             .HasColumnName("first_seen_at");
 
-        builder.Property(report => report.LastSeenAt)
+        builder.Property(static report => report.LastSeenAt)
             .HasColumnName("last_seen_at");
 
-        builder.Property(report => report.OccurrenceCount)
+        builder.Property(static report => report.OccurrenceCount)
             .HasColumnName("occurrence_count");
 
-        builder.Property(report => report.LastUserAgent)
+        builder.Property(static report => report.LastUserAgent)
             .HasColumnName("last_user_agent")
             .HasMaxLength(1000);
 
-        builder.Property(report => report.LastSample)
+        builder.Property(static report => report.LastSample)
             .HasColumnName("last_sample")
             .HasMaxLength(2000);
 
-        builder.Property(report => report.LastLineNumber)
+        builder.Property(static report => report.LastLineNumber)
             .HasColumnName("last_line_number");
 
-        builder.Property(report => report.LastColumnNumber)
+        builder.Property(static report => report.LastColumnNumber)
             .HasColumnName("last_column_number");
 
-        builder.HasIndex(report => report.Fingerprint)
+        builder.HasIndex(static report => report.Fingerprint)
             .IsUnique();
     }
 }
@@ -76,62 +76,62 @@ internal sealed class BrowserReportPayloadRecordConfiguration : IEntityTypeConfi
     {
         builder.ToTable("browser_report_payloads");
 
-        builder.Property(report => report.ReportType)
+        builder.Property(static report => report.ReportType)
             .HasColumnName("report_type")
             .HasMaxLength(200);
 
-        builder.Property(report => report.PayloadHash)
+        builder.Property(static report => report.PayloadHash)
             .HasColumnName("payload_hash")
             .HasMaxLength(64);
 
-        builder.Property(report => report.PayloadJson)
+        builder.Property(static report => report.PayloadJson)
             .HasColumnName("payload_json")
             .HasColumnType("jsonb");
 
-        builder.Property(report => report.ReportResource)
+        builder.Property(static report => report.ReportResource)
             .HasColumnName("report_url")
             .HasMaxLength(2000);
 
-        builder.Property(report => report.SummaryKey)
+        builder.Property(static report => report.SummaryKey)
             .HasColumnName("summary_key")
             .HasMaxLength(500);
 
-        builder.Property(report => report.SummaryMessage)
+        builder.Property(static report => report.SummaryMessage)
             .HasColumnName("summary_message")
             .HasMaxLength(2000);
 
-        builder.Property(report => report.BlockedResource)
+        builder.Property(static report => report.BlockedResource)
             .HasColumnName("blocked_resource")
             .HasMaxLength(2000);
 
-        builder.Property(report => report.SourceFile)
+        builder.Property(static report => report.SourceFile)
             .HasColumnName("source_file")
             .HasMaxLength(2000);
 
-        builder.Property(report => report.LineNumber)
+        builder.Property(static report => report.LineNumber)
             .HasColumnName("line_number");
 
-        builder.Property(report => report.ColumnNumber)
+        builder.Property(static report => report.ColumnNumber)
             .HasColumnName("column_number");
 
-        builder.Property(report => report.Disposition)
+        builder.Property(static report => report.Disposition)
             .HasColumnName("disposition")
             .HasMaxLength(50);
 
-        builder.Property(report => report.FirstSeenAt)
+        builder.Property(static report => report.FirstSeenAt)
             .HasColumnName("first_seen_at");
 
-        builder.Property(report => report.LastSeenAt)
+        builder.Property(static report => report.LastSeenAt)
             .HasColumnName("last_seen_at");
 
-        builder.Property(report => report.OccurrenceCount)
+        builder.Property(static report => report.OccurrenceCount)
             .HasColumnName("occurrence_count");
 
-        builder.Property(report => report.LastUserAgent)
+        builder.Property(static report => report.LastUserAgent)
             .HasColumnName("last_user_agent")
             .HasMaxLength(1000);
 
-        builder.HasIndex(report => new { report.ReportType, report.PayloadHash })
+        builder.HasIndex(static report => new { report.ReportType, report.PayloadHash })
             .IsUnique();
     }
 }

@@ -16,9 +16,9 @@ public sealed class LinkedConverterFactory : JsonConverterFactory
     {
         ArgumentNullException.ThrowIfNull(typeToConvert);
 
-        var t = typeToConvert.GetGenericArguments()[0];
+        Type t = typeToConvert.GetGenericArguments()[0];
 
-        var converterType = typeof(LinkedConverter<>).MakeGenericType(t);
+        Type converterType = typeof(LinkedConverter<>).MakeGenericType(t);
 
         return (JsonConverter)Activator.CreateInstance(converterType)!;
     }

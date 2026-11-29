@@ -11,6 +11,7 @@ using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Features.Discovery;
 using IHFiction.FictionApi.Features.Reading;
 using IHFiction.FictionApi.Infrastructure;
+using IHFiction.SharedKernel.Infrastructure;
 using IHFiction.SharedKernel.Linking;
 using IHFiction.SharedKernel.Pagination;
 
@@ -42,12 +43,12 @@ public class ListPublishedStoriesTests
     public void PublishedStoryItem_CanBeCreated()
     {
         // Arrange
-        var storyId = Ulid.NewUlid();
-        var publishedAt = DateTime.UtcNow;
-        var updatedAt = DateTime.UtcNow.AddMinutes(1);
+        Ulid storyId = Ulid.NewUlid();
+        DateTime publishedAt = DateTime.UtcNow;
+        DateTime updatedAt = DateTime.UtcNow.AddMinutes(1);
 
         // Act
-        var item = new ListPublishedStories.ListPublishedStoriesItem(
+        ListPublishedStories.ListPublishedStoriesItem item = new(
             storyId,
             "Test Story",
             "A test story description",
@@ -80,7 +81,7 @@ public class ListPublishedStoriesTests
     [InlineData(StoryCompletionStatus.Complete, "Complete")]
     public void PublishedStoryItem_ExposesCompletionStatus(StoryCompletionStatus status, string expected)
     {
-        var item = new ListPublishedStories.ListPublishedStoriesItem(
+        ListPublishedStories.ListPublishedStoriesItem item = new(
             Ulid.NewUlid(), "Story", "Description", DateTime.UtcNow, DateTime.UtcNow,
             true, false, false, false, 0, Ulid.NewUlid(), "Author", 0, status.ToString());
 
@@ -90,24 +91,24 @@ public class ListPublishedStoriesTests
     [Fact]
     public async Task HandleAsync_CompletionFilter_ReturnsOnlyMatchingStories()
     {
-        await using var context = CreateContext();
-        var author = new Author { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
+        await using FictionDbContext context = CreateContext();
+        Author author = new() { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
         context.AddRange(
             author,
             CreatePublishedStory(author, "Ongoing", StoryCompletionStatus.InProgress),
             CreatePublishedStory(author, "Finished", StoryCompletionStatus.Complete));
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var useCase = new ListPublishedStories(
+        ListPublishedStories useCase = new(
             context,
             new PaginationService(Options.Create(new PaginationOptions())));
 
-        var result = await useCase.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> result = await useCase.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(CompletionStatus: "Complete"),
             TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
-        var item = Assert.Single(result.Value.Data);
+        ListPublishedStories.ListPublishedStoriesItem item = Assert.Single(result.Value.Data);
         Assert.Equal("Finished", item.Title);
         Assert.Equal("Complete", item.CompletionStatus);
     }
@@ -115,24 +116,24 @@ public class ListPublishedStoriesTests
     [Fact]
     public async Task HandleAsync_SearchFilter_ReturnsOnlyMatchingStories()
     {
-        await using var context = CreateContext();
-        var author = new Author { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
+        await using FictionDbContext context = CreateContext();
+        Author author = new() { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
         context.AddRange(
             author,
             CreatePublishedStory(author, "The Ghost of Razgriz", StoryCompletionStatus.Complete),
             CreatePublishedStory(author, "A Tale of Two Cities", StoryCompletionStatus.Complete));
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var useCase = new ListPublishedStories(
+        ListPublishedStories useCase = new(
             context,
             new PaginationService(Options.Create(new PaginationOptions())));
 
-        var result = await useCase.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> result = await useCase.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(Search: "Razgriz"),
             TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
-        var item = Assert.Single(result.Value.Data);
+        ListPublishedStories.ListPublishedStoriesItem item = Assert.Single(result.Value.Data);
         Assert.Equal("The Ghost of Razgriz", item.Title);
     }
 
@@ -143,12 +144,12 @@ public class ListPublishedStoriesTests
     [InlineData(",")]
     public async Task HandleAsync_InvalidSort_ReturnsActionableDomainError(string sort)
     {
-        await using var context = CreateContext();
-        var useCase = new ListPublishedStories(
+        await using FictionDbContext context = CreateContext();
+        ListPublishedStories useCase = new(
             context,
             new PaginationService(Options.Create(new PaginationOptions())));
 
-        var result = await useCase.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> result = await useCase.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(Sort: sort),
             TestContext.Current.CancellationToken);
 
@@ -166,12 +167,12 @@ public class ListPublishedStoriesTests
     [InlineData(":fantasy")]
     public async Task HandleAsync_MalformedTagKey_ReturnsActionableDomainError(string tagKey)
     {
-        await using var context = CreateContext();
-        var useCase = new ListPublishedStories(
+        await using FictionDbContext context = CreateContext();
+        ListPublishedStories useCase = new(
             context,
             new PaginationService(Options.Create(new PaginationOptions())));
 
-        var result = await useCase.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> result = await useCase.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: tagKey),
             TestContext.Current.CancellationToken);
 
@@ -183,116 +184,116 @@ public class ListPublishedStoriesTests
     [Fact]
     public async Task HandleAsync_TagFilter_FullyQualifiedTag_ReturnsOnlyMatchingStories()
     {
-        await using var context = CreateContext();
-        var author = new Author { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
-        var fantasyTag = Tag.CreateCanonical("genre", null, "fantasy");
-        var sciFiTag = Tag.CreateCanonical("genre", null, "sci-fi");
+        await using FictionDbContext context = CreateContext();
+        Author author = new() { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
+        CanonicalTag fantasyTag = Tag.CreateCanonical("genre", null, "fantasy");
+        CanonicalTag sciFiTag = Tag.CreateCanonical("genre", null, "sci-fi");
 
-        var fantasyStory = CreatePublishedStory(author, "Fantasy Tale", StoryCompletionStatus.Complete);
+        Story fantasyStory = CreatePublishedStory(author, "Fantasy Tale", StoryCompletionStatus.Complete);
         fantasyStory.Tags.Add(fantasyTag);
 
-        var sciFiStory = CreatePublishedStory(author, "Sci-Fi Tale", StoryCompletionStatus.Complete);
+        Story sciFiStory = CreatePublishedStory(author, "Sci-Fi Tale", StoryCompletionStatus.Complete);
         sciFiStory.Tags.Add(sciFiTag);
 
         context.AddRange(author, fantasyTag, sciFiTag, fantasyStory, sciFiStory);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var useCase = new ListPublishedStories(
+        ListPublishedStories useCase = new(
             context,
             new PaginationService(Options.Create(new PaginationOptions())));
 
-        var result = await useCase.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> result = await useCase.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: "genre:fantasy"),
             TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
-        var item = Assert.Single(result.Value.Data);
+        ListPublishedStories.ListPublishedStoriesItem item = Assert.Single(result.Value.Data);
         Assert.Equal("Fantasy Tale", item.Title);
     }
 
     [Fact]
     public async Task HandleAsync_TagFilter_ValueOnlyTag_ReturnsOnlyMatchingStories()
     {
-        await using var context = CreateContext();
-        var author = new Author { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
-        var fantasyTag = Tag.CreateCanonical("genre", null, "fantasy");
-        var sciFiTag = Tag.CreateCanonical("genre", null, "sci-fi");
+        await using FictionDbContext context = CreateContext();
+        Author author = new() { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
+        CanonicalTag fantasyTag = Tag.CreateCanonical("genre", null, "fantasy");
+        CanonicalTag sciFiTag = Tag.CreateCanonical("genre", null, "sci-fi");
 
-        var fantasyStory = CreatePublishedStory(author, "Fantasy Tale", StoryCompletionStatus.Complete);
+        Story fantasyStory = CreatePublishedStory(author, "Fantasy Tale", StoryCompletionStatus.Complete);
         fantasyStory.Tags.Add(fantasyTag);
 
-        var sciFiStory = CreatePublishedStory(author, "Sci-Fi Tale", StoryCompletionStatus.Complete);
+        Story sciFiStory = CreatePublishedStory(author, "Sci-Fi Tale", StoryCompletionStatus.Complete);
         sciFiStory.Tags.Add(sciFiTag);
 
         context.AddRange(author, fantasyTag, sciFiTag, fantasyStory, sciFiStory);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var useCase = new ListPublishedStories(
+        ListPublishedStories useCase = new(
             context,
             new PaginationService(Options.Create(new PaginationOptions())));
 
-        var result = await useCase.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> result = await useCase.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: "fantasy"),
             TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
-        var item = Assert.Single(result.Value.Data);
+        ListPublishedStories.ListPublishedStoriesItem item = Assert.Single(result.Value.Data);
         Assert.Equal("Fantasy Tale", item.Title);
     }
 
     [Fact]
     public async Task HandleAsync_TagFilter_MultiTagIntersection_ReturnsOnlyStoriesMatchingAllTags()
     {
-        await using var context = CreateContext();
-        var author = new Author { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
-        var fantasyTag = Tag.CreateCanonical("genre", null, "fantasy");
-        var romanceTag = Tag.CreateCanonical("genre", null, "romance");
-        var actionTag = Tag.CreateCanonical("genre", null, "action");
+        await using FictionDbContext context = CreateContext();
+        Author author = new() { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
+        CanonicalTag fantasyTag = Tag.CreateCanonical("genre", null, "fantasy");
+        CanonicalTag romanceTag = Tag.CreateCanonical("genre", null, "romance");
+        CanonicalTag actionTag = Tag.CreateCanonical("genre", null, "action");
 
-        var fantasyRomanceStory = CreatePublishedStory(author, "Fantasy Romance", StoryCompletionStatus.Complete);
+        Story fantasyRomanceStory = CreatePublishedStory(author, "Fantasy Romance", StoryCompletionStatus.Complete);
         fantasyRomanceStory.Tags.Add(fantasyTag);
         fantasyRomanceStory.Tags.Add(romanceTag);
 
-        var fantasyOnlyStory = CreatePublishedStory(author, "Fantasy Only", StoryCompletionStatus.Complete);
+        Story fantasyOnlyStory = CreatePublishedStory(author, "Fantasy Only", StoryCompletionStatus.Complete);
         fantasyOnlyStory.Tags.Add(fantasyTag);
 
-        var romanceActionStory = CreatePublishedStory(author, "Romance Action", StoryCompletionStatus.Complete);
+        Story romanceActionStory = CreatePublishedStory(author, "Romance Action", StoryCompletionStatus.Complete);
         romanceActionStory.Tags.Add(romanceTag);
         romanceActionStory.Tags.Add(actionTag);
 
         context.AddRange(author, fantasyTag, romanceTag, actionTag, fantasyRomanceStory, fantasyOnlyStory, romanceActionStory);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var useCase = new ListPublishedStories(
+        ListPublishedStories useCase = new(
             context,
             new PaginationService(Options.Create(new PaginationOptions())));
 
-        var result = await useCase.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> result = await useCase.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: "fantasy+romance"),
             TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
-        var item = Assert.Single(result.Value.Data);
+        ListPublishedStories.ListPublishedStoriesItem item = Assert.Single(result.Value.Data);
         Assert.Equal("Fantasy Romance", item.Title);
     }
 
     [Fact]
     public async Task HandleAsync_TagFilter_NonExistentTag_ReturnsEmptyResult()
     {
-        await using var context = CreateContext();
-        var author = new Author { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
-        var fantasyTag = Tag.CreateCanonical("genre", null, "fantasy");
-        var story = CreatePublishedStory(author, "Fantasy Story", StoryCompletionStatus.Complete);
+        await using FictionDbContext context = CreateContext();
+        Author author = new() { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
+        CanonicalTag fantasyTag = Tag.CreateCanonical("genre", null, "fantasy");
+        Story story = CreatePublishedStory(author, "Fantasy Story", StoryCompletionStatus.Complete);
         story.Tags.Add(fantasyTag);
 
         context.AddRange(author, fantasyTag, story);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var useCase = new ListPublishedStories(
+        ListPublishedStories useCase = new(
             context,
             new PaginationService(Options.Create(new PaginationOptions())));
 
-        var result = await useCase.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> result = await useCase.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: "genre:nonexistent"),
             TestContext.Current.CancellationToken);
 
@@ -306,12 +307,12 @@ public class ListPublishedStoriesTests
     [InlineData(",")]
     public async Task HandleAsync_InvalidFields_ReturnsActionableDomainError(string fields)
     {
-        await using var context = CreateContext();
-        var useCase = new ListPublishedStories(
+        await using FictionDbContext context = CreateContext();
+        ListPublishedStories useCase = new(
             context,
             new PaginationService(Options.Create(new PaginationOptions())));
 
-        var result = await useCase.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> result = await useCase.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(Fields: fields),
             TestContext.Current.CancellationToken);
 
@@ -324,14 +325,15 @@ public class ListPublishedStoriesTests
     public void PaginatedCollectionResponse_CanBeCreated()
     {
         // Arrange
-        var stories = new List<ListPublishedStories.ListPublishedStoriesItem>
-        {
+        List<ListPublishedStories.ListPublishedStoriesItem> stories =
+
+        [
             new(Ulid.NewUlid(), "Story 1", "Description 1", DateTime.UtcNow, DateTime.UtcNow, true, false, false, false, 0, Ulid.NewUlid(), "Author 1"),
             new(Ulid.NewUlid(), "Story 2", "Description 2", DateTime.UtcNow, DateTime.UtcNow, false, true, false, true, 5, Ulid.NewUlid(),"Author 2")
-        };
+        ];
 
         // Act
-        var response = new PagedCollection<ListPublishedStories.ListPublishedStoriesItem>(
+        PagedCollection<ListPublishedStories.ListPublishedStoriesItem> response = new(
             stories.AsQueryable(),
             25,  // TotalCount
             2,   // CurrentPage
@@ -351,22 +353,23 @@ public class ListPublishedStoriesTests
     public void LinkedPagedCollectionResponse_CanBeCreated()
     {
         // Arrange
-        var item = new ListPublishedStories.ListPublishedStoriesItem(
+        ListPublishedStories.ListPublishedStoriesItem item = new(
             Ulid.NewUlid(), "Story 1", "Description 1", DateTime.UtcNow, DateTime.UtcNow,
             true, false, false, false, 0, Ulid.NewUlid(), "Author 1");
 
-        var selfLink = new LinkItem("https://example.com/stories/1", "self", "GET");
-        var linkedItem = new Linked<ListPublishedStories.ListPublishedStoriesItem>(item, [selfLink]);
+        LinkItem selfLink = new("https://example.com/stories/1", "self", "GET");
+        Linked<ListPublishedStories.ListPublishedStoriesItem> linkedItem = new(item, [selfLink]);
 
-        var collectionLinks = new List<LinkItem>
-        {
+        List<LinkItem> collectionLinks =
+
+        [
             new("https://example.com/stories?page=2", "self", "GET"),
             new("https://example.com/stories?page=3", "next-page", "GET"),
             new("https://example.com/stories?page=1", "previous-page", "GET")
-        };
+        ];
 
         // Act
-        var response = new LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem>(
+        LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem> response = new(
             new[] { linkedItem }.AsQueryable(),
             25,
             2,
@@ -386,12 +389,12 @@ public class ListPublishedStoriesTests
     public void LinkedPagedCollectionResponse_Items_HaveLinks()
     {
         // Arrange
-        var item = new ListPublishedStories.ListPublishedStoriesItem(
+        ListPublishedStories.ListPublishedStoriesItem item = new(
             Ulid.NewUlid(), "Story 1", "Description 1", DateTime.UtcNow, DateTime.UtcNow,
             true, false, false, false, 0, Ulid.NewUlid(), "Author 1");
 
-        var selfLink = new LinkItem("https://example.com/stories/1", "self", "GET");
-        var linkedItem = new Linked<ListPublishedStories.ListPublishedStoriesItem>(item, [selfLink]);
+        LinkItem selfLink = new("https://example.com/stories/1", "self", "GET");
+        Linked<ListPublishedStories.ListPublishedStoriesItem> linkedItem = new(item, [selfLink]);
 
         // Act / Assert
         Assert.Single(linkedItem.Links);
@@ -404,19 +407,20 @@ public class ListPublishedStoriesTests
     public void LinkedPagedCollectionResponse_CollectionLinks_ContainSelfLink()
     {
         // Arrange
-        var collectionLinks = new List<LinkItem>
-        {
+        List<LinkItem> collectionLinks =
+
+        [
             new("https://example.com/stories?page=2", "self", "GET"),
             new("https://example.com/stories?page=3", "next-page", "GET"),
             new("https://example.com/stories?page=1", "previous-page", "GET")
-        };
+        ];
 
-        var response = new LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem>(
+        LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem> response = new(
             Array.Empty<Linked<ListPublishedStories.ListPublishedStoriesItem>>().AsQueryable(),
             25, 2, 10, collectionLinks);
 
         // Act / Assert
-        var selfLinks = response.Links.Where(l => l.Rel == "self").ToList();
+        List<LinkItem> selfLinks = [.. response.Links.Where(static l => l.Rel == "self")];
         Assert.Single(selfLinks);
         Assert.Equal("GET", selfLinks[0].Method);
     }
@@ -425,52 +429,55 @@ public class ListPublishedStoriesTests
     public void LinkedPagedCollectionResponse_MultiPage_CollectionLinks_IncludeNextPageLink()
     {
         // Arrange — page 1 of 3 → next-page link should be present
-        var collectionLinks = new List<LinkItem>
-        {
+        List<LinkItem> collectionLinks =
+
+        [
             new("https://example.com/stories?page=1", "self", "GET"),
             new("https://example.com/stories?page=2", "next-page", "GET")
-        };
+        ];
 
-        var response = new LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem>(
+        LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem> response = new(
             Array.Empty<Linked<ListPublishedStories.ListPublishedStoriesItem>>().AsQueryable(),
             25, 1, 10, collectionLinks);
 
         // Act / Assert
         Assert.True(response.CurrentPage < response.TotalPages);
-        Assert.Contains(response.Links, l => l.Rel == "next-page");
-        Assert.DoesNotContain(response.Links, l => l.Rel == "previous-page");
+        Assert.Contains(response.Links, static l => l.Rel == "next-page");
+        Assert.DoesNotContain(response.Links, static l => l.Rel == "previous-page");
     }
 
     [Fact]
     public void LinkedPagedCollectionResponse_NonFirstPage_CollectionLinks_IncludePreviousPageLink()
     {
         // Arrange — last page of 3 → previous-page link should be present
-        var collectionLinks = new List<LinkItem>
-        {
+        List<LinkItem> collectionLinks =
+
+        [
             new("https://example.com/stories?page=3", "self", "GET"),
             new("https://example.com/stories?page=2", "previous-page", "GET")
-        };
+        ];
 
-        var response = new LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem>(
+        LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem> response = new(
             Array.Empty<Linked<ListPublishedStories.ListPublishedStoriesItem>>().AsQueryable(),
             25, 3, 10, collectionLinks);
 
         // Act / Assert
         Assert.True(response.CurrentPage > 1);
-        Assert.Contains(response.Links, l => l.Rel == "previous-page");
-        Assert.DoesNotContain(response.Links, l => l.Rel == "next-page");
+        Assert.Contains(response.Links, static l => l.Rel == "previous-page");
+        Assert.DoesNotContain(response.Links, static l => l.Rel == "next-page");
     }
 
     [Fact]
     public void LinkedPagedCollectionResponse_SinglePage_HasOnlySelfLink()
     {
         // Arrange — all results fit on one page → only self link
-        var collectionLinks = new List<LinkItem>
-        {
-            new("https://example.com/stories?page=1", "self", "GET")
-        };
+        List<LinkItem> collectionLinks =
 
-        var response = new LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem>(
+        [
+            new("https://example.com/stories?page=1", "self", "GET")
+        ];
+
+        LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem> response = new(
             Array.Empty<Linked<ListPublishedStories.ListPublishedStoriesItem>>().AsQueryable(),
             5, 1, 10, collectionLinks);
 
@@ -484,152 +491,151 @@ public class ListPublishedStoriesTests
     public void WithLinks_FirstPage_AddsSelfAndNextOnly()
     {
         // Arrange
-        var stories = new[]
-        {
+        ListPublishedStories.ListPublishedStoriesItem[] stories =
+        [
             new ListPublishedStories.ListPublishedStoriesItem(
                 Ulid.NewUlid(), "Story 1", "Description 1", DateTime.UtcNow, DateTime.UtcNow,
                 true, false, false, false, 0, Ulid.NewUlid(), "Author 1")
-        };
+        ];
 
-        var paged = new PagedCollection<ListPublishedStories.ListPublishedStoriesItem>(
+        PagedCollection<ListPublishedStories.ListPublishedStoriesItem> paged = new(
             stories.AsQueryable(),
             25,
             1,
             10);
 
-        var linker = CreateLinkService();
-        var query = new ListPublishedStories.ListPublishedStoriesQuery(Page: 1, PageSize: 10, Search: "fantasy", Sort: "publishedAt");
+        LinkService linker = CreateLinkService();
+        ListPublishedStories.ListPublishedStoriesQuery query = new(Page: 1, PageSize: 10, Search: "fantasy", Sort: "publishedAt");
 
         // Act
-        var linked = paged.WithLinks(
+        LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem> linked = paged.WithLinks(
             linker,
             ListPublishedStories.EndpointName,
-            item => new(item, Enumerable.Empty<LinkItem>()),
+            static item => new(item, Enumerable.Empty<LinkItem>()),
             query);
 
         // Assert
-        Assert.Contains(linked.Links, l => l.Rel == "self");
-        Assert.Contains(linked.Links, l => l.Rel == "next-page");
-        Assert.DoesNotContain(linked.Links, l => l.Rel == "previous-page");
+        Assert.Contains(linked.Links, static l => l.Rel == "self");
+        Assert.Contains(linked.Links, static l => l.Rel == "next-page");
+        Assert.DoesNotContain(linked.Links, static l => l.Rel == "previous-page");
     }
 
     [Fact]
     public void WithLinks_MiddlePage_AddsSelfNextAndPrevious()
     {
         // Arrange
-        var stories = new[]
-        {
+        ListPublishedStories.ListPublishedStoriesItem[] stories =
+        [
             new ListPublishedStories.ListPublishedStoriesItem(
                 Ulid.NewUlid(), "Story 1", "Description 1", DateTime.UtcNow, DateTime.UtcNow,
                 true, false, false, false, 0, Ulid.NewUlid(), "Author 1")
-        };
+        ];
 
-        var paged = new PagedCollection<ListPublishedStories.ListPublishedStoriesItem>(
+        PagedCollection<ListPublishedStories.ListPublishedStoriesItem> paged = new(
             stories.AsQueryable(),
             25,
             2,
             10);
 
-        var linker = CreateLinkService();
-        var query = new ListPublishedStories.ListPublishedStoriesQuery(Page: 2, PageSize: 10, Search: "fantasy", Sort: "publishedAt");
+        LinkService linker = CreateLinkService();
+        ListPublishedStories.ListPublishedStoriesQuery query = new(Page: 2, PageSize: 10, Search: "fantasy", Sort: "publishedAt");
 
         // Act
-        var linked = paged.WithLinks(
+        LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem> linked = paged.WithLinks(
             linker,
             ListPublishedStories.EndpointName,
-            item => new(item, Enumerable.Empty<LinkItem>()),
+            static item => new(item, Enumerable.Empty<LinkItem>()),
             query);
 
         // Assert
-        Assert.Contains(linked.Links, l => l.Rel == "self");
-        Assert.Contains(linked.Links, l => l.Rel == "next-page");
-        Assert.Contains(linked.Links, l => l.Rel == "previous-page");
+        Assert.Contains(linked.Links, static l => l.Rel == "self");
+        Assert.Contains(linked.Links, static l => l.Rel == "next-page");
+        Assert.Contains(linked.Links, static l => l.Rel == "previous-page");
     }
 
     [Fact]
     public void WithLinks_LastPage_AddsSelfAndPreviousOnly()
     {
         // Arrange
-        var stories = new[]
-        {
+        ListPublishedStories.ListPublishedStoriesItem[] stories =
+        [
             new ListPublishedStories.ListPublishedStoriesItem(
                 Ulid.NewUlid(), "Story 1", "Description 1", DateTime.UtcNow, DateTime.UtcNow,
                 true, false, false, false, 0, Ulid.NewUlid(), "Author 1")
-        };
+        ];
 
-        var paged = new PagedCollection<ListPublishedStories.ListPublishedStoriesItem>(
+        PagedCollection<ListPublishedStories.ListPublishedStoriesItem> paged = new(
             stories.AsQueryable(),
             25,
             3,
             10);
 
-        var linker = CreateLinkService();
-        var query = new ListPublishedStories.ListPublishedStoriesQuery(Page: 3, PageSize: 10, Search: "fantasy", Sort: "publishedAt");
+        LinkService linker = CreateLinkService();
+        ListPublishedStories.ListPublishedStoriesQuery query = new(Page: 3, PageSize: 10, Search: "fantasy", Sort: "publishedAt");
 
         // Act
-        var linked = paged.WithLinks(
+        LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem> linked = paged.WithLinks(
             linker,
             ListPublishedStories.EndpointName,
-            item => new(item, Enumerable.Empty<LinkItem>()),
+            static item => new(item, Enumerable.Empty<LinkItem>()),
             query);
 
         // Assert
-        Assert.Contains(linked.Links, l => l.Rel == "self");
-        Assert.DoesNotContain(linked.Links, l => l.Rel == "next-page");
-        Assert.Contains(linked.Links, l => l.Rel == "previous-page");
+        Assert.Contains(linked.Links, static l => l.Rel == "self");
+        Assert.DoesNotContain(linked.Links, static l => l.Rel == "next-page");
+        Assert.Contains(linked.Links, static l => l.Rel == "previous-page");
     }
 
     [Fact]
     public void WithLinks_TagFilter_PreservesFilterAcrossCollectionLinks()
     {
-        var paged = new PagedCollection<ListPublishedStories.ListPublishedStoriesItem>(
+        PagedCollection<ListPublishedStories.ListPublishedStoriesItem> paged = new(
             Array.Empty<ListPublishedStories.ListPublishedStoriesItem>().AsQueryable(),
             25,
             1,
             10);
-        var query = new ListPublishedStories.ListPublishedStoriesQuery(TagKey: "universe:kancolle");
+        ListPublishedStories.ListPublishedStoriesQuery query = new(TagKey: "universe:kancolle");
 
-        var linked = paged.WithLinks(
+        LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem> linked = paged.WithLinks(
             CreateLinkService(),
             ListPublishedStories.EndpointName,
-            item => new(item, Enumerable.Empty<LinkItem>()),
+            static item => new(item, Enumerable.Empty<LinkItem>()),
             query,
             routeValues: [new(nameof(ListPublishedStories.ListPublishedStoriesQuery.TagKey), query.TagKey)]);
 
-        Assert.All(linked.Links, link => Assert.Contains("TagKey=universe:kancolle", link.Href, StringComparison.Ordinal));
+        Assert.All(linked.Links, static link => Assert.Contains("TagKey=universe:kancolle", link.Href, StringComparison.Ordinal));
     }
 
     [Fact]
     public void WithLinks_FieldSelection_PreservesSelectionAcrossCollectionLinks()
     {
-        var paged = new PagedCollection<ListPublishedStories.ListPublishedStoriesItem>(
+        PagedCollection<ListPublishedStories.ListPublishedStoriesItem> paged = new(
             Array.Empty<ListPublishedStories.ListPublishedStoriesItem>().AsQueryable(),
             25,
             1,
             10);
-        var query = new ListPublishedStories.ListPublishedStoriesQuery(Fields: "storyId,title");
+        ListPublishedStories.ListPublishedStoriesQuery query = new(Fields: "storyId,title");
 
-        var linked = paged.WithLinks(
+        LinkedPagedCollection<ListPublishedStories.ListPublishedStoriesItem> linked = paged.WithLinks(
             CreateLinkService(),
             ListPublishedStories.EndpointName,
-            item => new(item, Enumerable.Empty<LinkItem>()),
+            static item => new(item, Enumerable.Empty<LinkItem>()),
             query,
             routeValues: [new(nameof(ListPublishedStories.ListPublishedStoriesQuery.Fields), query.Fields)]);
 
-        Assert.All(linked.Links, link => Assert.Contains("Fields=storyId,title", link.Href, StringComparison.Ordinal));
+        Assert.All(linked.Links, static link => Assert.Contains("Fields=storyId,title", link.Href, StringComparison.Ordinal));
     }
 
     [Fact]
     public void MapEndpoint_MapsConsolidatedStoriesRoute()
     {
-        var app = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder().Build();
+        WebApplication app = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder().Build();
         new ListPublishedStories.Endpoint().MapEndpoint(app);
 
-        var routes = ((IEndpointRouteBuilder)app).DataSources
-            .SelectMany(ds => ds.Endpoints)
+        List<string?> routes = [.. ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(static ds => ds.Endpoints)
             .OfType<RouteEndpoint>()
-            .Select(ep => ep.RoutePattern.RawText)
-            .ToList();
+            .Select(static ep => ep.RoutePattern.RawText)];
 
         Assert.Contains("stories", routes);
         Assert.DoesNotContain("stories/published", routes);
@@ -638,21 +644,23 @@ public class ListPublishedStoriesTests
     [Fact]
     public async Task HypermediaLinks_AllowTraversalFromStoriesWithProjectionToAuthorStoryAndChapters()
     {
-        var databaseName = Guid.NewGuid().ToString();
-        var authorId = Ulid.NewUlid();
-        var storyId = Ulid.NewUlid();
-        var chapter1Id = Ulid.NewUlid();
-        var chapter2Id = Ulid.NewUlid();
+        string databaseName = Guid.NewGuid().ToString();
+        Ulid authorId = Ulid.NewUlid();
+        Ulid storyId = Ulid.NewUlid();
+        Ulid chapter1Id = Ulid.NewUlid();
+        Ulid chapter2Id = Ulid.NewUlid();
 
-        await using (var seedContext = CreateContext(databaseName))
+        await using (FictionDbContext seedContext = CreateContext(databaseName))
         {
-            var author = new Author
+            Author author = new()
+
             {
                 Id = authorId,
                 UserId = Guid.NewGuid(),
                 Name = "Jane Navigator"
             };
-            var story = new Story
+            Story story = new()
+
             {
                 Id = storyId,
                 Title = "Navigable Odyssey",
@@ -664,7 +672,8 @@ public class ListPublishedStoriesTests
             };
             story.Authors.Add(author);
 
-            var chapter1 = new Chapter
+            Chapter chapter1 = new()
+
             {
                 Id = chapter1Id,
                 Title = "Chapter 1: Departure",
@@ -676,7 +685,8 @@ public class ListPublishedStoriesTests
                 PublishedAt = DateTime.UtcNow,
                 WorkBodyId = ObjectId.GenerateNewId()
             };
-            var chapter2 = new Chapter
+            Chapter chapter2 = new()
+
             {
                 Id = chapter2Id,
                 Title = "Chapter 2: Orbit",
@@ -693,14 +703,11 @@ public class ListPublishedStoriesTests
             await seedContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var builder = WebApplication.CreateBuilder();
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Configuration["AllowedHosts"] = "*";
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddHttpContextAccessor();
-        builder.Services.Configure<RouteOptions>(options =>
-        {
-            options.ConstraintMap["ulid"] = typeof(UlidRouteConstraint);
-        });
+        builder.Services.Configure<RouteOptions>(options => options.ConstraintMap["ulid"] = typeof(UlidRouteConstraint));
         builder.Services.AddPagination();
         builder.Services.AddScoped<LinkService>();
         builder.Services.AddScoped(_ => CreateContext(databaseName));
@@ -724,8 +731,8 @@ public class ListPublishedStoriesTests
             options.SerializerOptions.TypeInfoResolverChain.Insert(0, FictionApiJsonSerializerContext.Default);
         });
 
-        await using var app = builder.Build();
-        var group = app.MapGroup("").AddEndpointFilter<DataShapingEndpointFilter>();
+        await using WebApplication app = builder.Build();
+        RouteGroupBuilder group = app.MapGroup("").AddEndpointFilter<DataShapingEndpointFilter>();
 
         IEndpoint[] endpoints =
         [
@@ -740,31 +747,31 @@ public class ListPublishedStoriesTests
             new GetPublishedWorkContent.Endpoint()
         ];
 
-        foreach (var endpoint in endpoints)
+        foreach (IEndpoint endpoint in endpoints)
         {
             endpoint.MapEndpoint(group).WithName(endpoint.Name);
         }
 
         await app.StartAsync(TestContext.Current.CancellationToken);
 
-        var baseAddress = app.Services.GetRequiredService<IServer>()
+        string baseAddress = app.Services.GetRequiredService<IServer>()
             .Features.Get<IServerAddressesFeature>()!
             .Addresses.Single();
-        using var httpClient = new HttpClient { BaseAddress = new Uri(baseAddress) };
+        using HttpClient httpClient = new() { BaseAddress = new Uri(baseAddress) };
 
         // 1. Start at GET /stories with Fields projection omitting hasChapters/hasContent/authorId
-        using var storiesResponse = await httpClient.GetAsync(
+        using HttpResponseMessage storiesResponse = await httpClient.GetAsync(
             new Uri("/stories?Fields=storyId,title", UriKind.Relative),
             TestContext.Current.CancellationToken);
         Assert.True(storiesResponse.IsSuccessStatusCode);
-        using var storiesDoc = JsonDocument.Parse(
+        using JsonDocument storiesDoc = JsonDocument.Parse(
             await storiesResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        var storyItem = Assert.Single(storiesDoc.RootElement.GetProperty("data").EnumerateArray());
+        JsonElement storyItem = Assert.Single(storiesDoc.RootElement.GetProperty("data").EnumerateArray());
         Assert.Equal("Navigable Odyssey", storyItem.GetProperty("title").GetString());
         Assert.False(storyItem.TryGetProperty("description", out _));
         Assert.False(storyItem.TryGetProperty("hasChapters", out _));
 
-        var storyItemLinks = storyItem.GetProperty("links").EnumerateArray()
+        Dictionary<string, string> storyItemLinks = storyItem.GetProperty("links").EnumerateArray()
             .ToDictionary(l => l.GetProperty("rel").GetString()!, l => l.GetProperty("href").GetString()!);
         Assert.Contains("self", storyItemLinks.Keys);
         Assert.Contains("author", storyItemLinks.Keys);
@@ -772,27 +779,27 @@ public class ListPublishedStoriesTests
         Assert.DoesNotContain("content", storyItemLinks.Keys);
 
         // 2. Follow rel="author" -> GET /authors/{id} -> verify rel="stories"
-        using var authorResponse = await httpClient.GetAsync(
+        using HttpResponseMessage authorResponse = await httpClient.GetAsync(
             new Uri(storyItemLinks["author"]),
             TestContext.Current.CancellationToken);
         Assert.True(authorResponse.IsSuccessStatusCode);
-        using var authorDoc = JsonDocument.Parse(
+        using JsonDocument authorDoc = JsonDocument.Parse(
             await authorResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal("Jane Navigator", authorDoc.RootElement.GetProperty("name").GetString());
-        var authorLinks = authorDoc.RootElement.GetProperty("links").EnumerateArray()
+        Dictionary<string, string> authorLinks = authorDoc.RootElement.GetProperty("links").EnumerateArray()
             .ToDictionary(l => l.GetProperty("rel").GetString()!, l => l.GetProperty("href").GetString()!);
         Assert.Contains("self", authorLinks.Keys);
         Assert.Contains("stories", authorLinks.Keys);
         Assert.Contains($"AuthorId={authorId}", authorLinks["stories"], StringComparison.OrdinalIgnoreCase);
 
         // 3. Follow rel="self" on story item -> GET /stories/{id} -> verify self, author, meta, chapters
-        using var storyDetailResponse = await httpClient.GetAsync(
+        using HttpResponseMessage storyDetailResponse = await httpClient.GetAsync(
             new Uri(storyItemLinks["self"]),
             TestContext.Current.CancellationToken);
         Assert.True(storyDetailResponse.IsSuccessStatusCode);
-        using var storyDetailDoc = JsonDocument.Parse(
+        using JsonDocument storyDetailDoc = JsonDocument.Parse(
             await storyDetailResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        var storyDetailLinks = storyDetailDoc.RootElement.GetProperty("links").EnumerateArray()
+        Dictionary<string, string> storyDetailLinks = storyDetailDoc.RootElement.GetProperty("links").EnumerateArray()
             .ToDictionary(l => l.GetProperty("rel").GetString()!, l => l.GetProperty("href").GetString()!);
         Assert.Contains("self", storyDetailLinks.Keys);
         Assert.Contains("author", storyDetailLinks.Keys);
@@ -800,33 +807,33 @@ public class ListPublishedStoriesTests
         Assert.Contains("chapters", storyDetailLinks.Keys);
 
         // 4. Follow rel="meta" -> GET /works/{id}/meta -> verify self, story, author
-        using var metaResponse = await httpClient.GetAsync(
+        using HttpResponseMessage metaResponse = await httpClient.GetAsync(
             new Uri(storyDetailLinks["meta"]),
             TestContext.Current.CancellationToken);
         Assert.True(metaResponse.IsSuccessStatusCode);
-        using var metaDoc = JsonDocument.Parse(
+        using JsonDocument metaDoc = JsonDocument.Parse(
             await metaResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        var metaLinks = metaDoc.RootElement.GetProperty("links").EnumerateArray()
+        Dictionary<string, string> metaLinks = metaDoc.RootElement.GetProperty("links").EnumerateArray()
             .ToDictionary(l => l.GetProperty("rel").GetString()!, l => l.GetProperty("href").GetString()!);
         Assert.Contains("self", metaLinks.Keys);
         Assert.Contains("story", metaLinks.Keys);
         Assert.Contains("author", metaLinks.Keys);
 
         // 5. Follow rel="chapters" -> GET /stories/{id}/chapters -> verify collection rel="story" and chapter links
-        using var chaptersResponse = await httpClient.GetAsync(
+        using HttpResponseMessage chaptersResponse = await httpClient.GetAsync(
             new Uri(storyDetailLinks["chapters"]),
             TestContext.Current.CancellationToken);
         Assert.True(chaptersResponse.IsSuccessStatusCode);
-        using var chaptersDoc = JsonDocument.Parse(
+        using JsonDocument chaptersDoc = JsonDocument.Parse(
             await chaptersResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        var chaptersCollectionLinks = chaptersDoc.RootElement.GetProperty("links").EnumerateArray()
+        Dictionary<string, string> chaptersCollectionLinks = chaptersDoc.RootElement.GetProperty("links").EnumerateArray()
             .ToDictionary(l => l.GetProperty("rel").GetString()!, l => l.GetProperty("href").GetString()!);
         Assert.Contains("self", chaptersCollectionLinks.Keys);
         Assert.Contains("story", chaptersCollectionLinks.Keys);
 
-        var chaptersArray = chaptersDoc.RootElement.GetProperty("data").EnumerateArray().ToArray();
+        JsonElement[] chaptersArray = [.. chaptersDoc.RootElement.GetProperty("data").EnumerateArray()];
         Assert.Equal(2, chaptersArray.Length);
-        var firstChapterLinks = chaptersArray[0].GetProperty("links").EnumerateArray()
+        Dictionary<string, string> firstChapterLinks = chaptersArray[0].GetProperty("links").EnumerateArray()
             .ToDictionary(l => l.GetProperty("rel").GetString()!, l => l.GetProperty("href").GetString()!);
         Assert.Contains("self", firstChapterLinks.Keys);
         Assert.Contains("content", firstChapterLinks.Keys);
@@ -834,9 +841,9 @@ public class ListPublishedStoriesTests
         Assert.EndsWith($"/chapters/{chapter1Id}/content", firstChapterLinks["content"], StringComparison.OrdinalIgnoreCase);
 
         // 6. Verify adjacent chapter resolution & link building on GetPublishedChapterContent
-        await using var verifyContext = CreateContext(databaseName);
-        var chapterContentUseCase = new GetPublishedChapterContent(workBodies: null!, verifyContext);
-        var (prev1, next1) = await chapterContentUseCase.GetAdjacentChapterIdsAsync(
+        await using FictionDbContext verifyContext = CreateContext(databaseName);
+        GetPublishedChapterContent chapterContentUseCase = new(workBodies: null!, verifyContext);
+        (Ulid? prev1, Ulid? next1) = await chapterContentUseCase.GetAdjacentChapterIdsAsync(
             chapter1Id,
             storyId,
             bookId: null,
@@ -844,7 +851,7 @@ public class ListPublishedStoriesTests
         Assert.Null(prev1);
         Assert.Equal(chapter2Id, next1);
 
-        var (prev2, next2) = await chapterContentUseCase.GetAdjacentChapterIdsAsync(
+        (Ulid? prev2, Ulid? next2) = await chapterContentUseCase.GetAdjacentChapterIdsAsync(
             chapter2Id,
             storyId,
             bookId: null,
@@ -855,8 +862,8 @@ public class ListPublishedStoriesTests
 
     private static LinkService CreateLinkService()
     {
-        var linkGenerator = new FakeLinkGenerator();
-        var httpContextAccessor = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        FakeLinkGenerator linkGenerator = new();
+        HttpContextAccessor httpContextAccessor = new() { HttpContext = new DefaultHttpContext() };
 
         return new LinkService(linkGenerator, httpContextAccessor);
     }
@@ -864,19 +871,23 @@ public class ListPublishedStoriesTests
     private static Story CreatePublishedStory(
         Author owner,
         string title,
-        StoryCompletionStatus completionStatus) => new()
+        StoryCompletionStatus completionStatus)
     {
-        Title = title,
-        Description = $"{title} story description.",
-        OwnerId = owner.Id,
-        Owner = owner,
-        PublishedAt = DateTime.UtcNow,
-        CompletionStatus = completionStatus
-    };
+        return new()
+        {
+            Title = title,
+            Description = $"{title} story description.",
+            OwnerId = owner.Id,
+            Owner = owner,
+            PublishedAt = DateTime.UtcNow,
+            CompletionStatus = completionStatus
+        };
+    }
+
 
     private static FictionDbContext CreateContext(string? databaseName = null)
     {
-        var options = new DbContextOptionsBuilder<FictionDbContext>()
+        DbContextOptions<FictionDbContext> options = new DbContextOptionsBuilder<FictionDbContext>()
             .UseInMemoryDatabase(databaseName ?? Guid.NewGuid().ToString())
             .Options;
 
@@ -891,14 +902,17 @@ public class ListPublishedStoriesTests
             PathString pathBase = default,
             FragmentString fragment = default,
             LinkOptions? options = null)
-            => GetPathByAddress(
-                httpContext: null,
-                address,
-                values,
-                ambientValues: null,
-                pathBase,
-                fragment,
-                options);
+        {
+            return GetPathByAddress(
+                        httpContext: null,
+                        address,
+                        values,
+                        ambientValues: null,
+                        pathBase,
+                        fragment,
+                        options);
+        }
+
 
         public override string? GetPathByAddress<TAddress>(
             HttpContext? httpContext,
@@ -909,19 +923,19 @@ public class ListPublishedStoriesTests
             FragmentString fragment = default,
             LinkOptions? options = null)
         {
-            var page = values.TryGetValue(nameof(IPaginationSupport.Page), out var pageValue)
+            string? page = values.TryGetValue(nameof(IPaginationSupport.Page), out object? pageValue)
                 ? pageValue?.ToString()
                 : "";
 
-            var pageSize = values.TryGetValue(nameof(IPaginationSupport.PageSize), out var pageSizeValue)
+            string? pageSize = values.TryGetValue(nameof(IPaginationSupport.PageSize), out object? pageSizeValue)
                 ? pageSizeValue?.ToString()
                 : "";
 
-            var tagKey = values.TryGetValue(nameof(ListPublishedStories.ListPublishedStoriesQuery.TagKey), out var tagKeyValue)
+            string tagKey = values.TryGetValue(nameof(ListPublishedStories.ListPublishedStoriesQuery.TagKey), out object? tagKeyValue)
                 ? $"&TagKey={tagKeyValue}"
                 : "";
 
-            var fields = values.TryGetValue(nameof(ListPublishedStories.ListPublishedStoriesQuery.Fields), out var fieldsValue)
+            string fields = values.TryGetValue(nameof(ListPublishedStories.ListPublishedStoriesQuery.Fields), out object? fieldsValue)
                 ? $"&Fields={fieldsValue}"
                 : "";
 
@@ -936,16 +950,19 @@ public class ListPublishedStoriesTests
             PathString pathBase = default,
             FragmentString fragment = default,
             LinkOptions? options = null)
-            => GetUriByAddress(
-                httpContext: null,
-                address,
-                values,
-                ambientValues: null,
-                scheme,
-                host,
-                pathBase,
-                fragment,
-                options);
+        {
+            return GetUriByAddress(
+                        httpContext: null,
+                        address,
+                        values,
+                        ambientValues: null,
+                        scheme,
+                        host,
+                        pathBase,
+                        fragment,
+                        options);
+        }
+
 
         public override string? GetUriByAddress<TAddress>(
             HttpContext? httpContext,
@@ -958,19 +975,19 @@ public class ListPublishedStoriesTests
             FragmentString fragment = default,
             LinkOptions? options = null)
         {
-            var page = values.TryGetValue(nameof(IPaginationSupport.Page), out var pageValue)
+            string? page = values.TryGetValue(nameof(IPaginationSupport.Page), out object? pageValue)
                 ? pageValue?.ToString()
                 : "";
 
-            var pageSize = values.TryGetValue(nameof(IPaginationSupport.PageSize), out var pageSizeValue)
+            string? pageSize = values.TryGetValue(nameof(IPaginationSupport.PageSize), out object? pageSizeValue)
                 ? pageSizeValue?.ToString()
                 : "";
 
-            var tagKey = values.TryGetValue(nameof(ListPublishedStories.ListPublishedStoriesQuery.TagKey), out var tagKeyValue)
+            string tagKey = values.TryGetValue(nameof(ListPublishedStories.ListPublishedStoriesQuery.TagKey), out object? tagKeyValue)
                 ? $"&TagKey={tagKeyValue}"
                 : "";
 
-            var fields = values.TryGetValue(nameof(ListPublishedStories.ListPublishedStoriesQuery.Fields), out var fieldsValue)
+            string fields = values.TryGetValue(nameof(ListPublishedStories.ListPublishedStoriesQuery.Fields), out object? fieldsValue)
                 ? $"&Fields={fieldsValue}"
                 : "";
 

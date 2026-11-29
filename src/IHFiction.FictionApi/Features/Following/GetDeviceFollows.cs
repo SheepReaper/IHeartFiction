@@ -30,9 +30,13 @@ internal sealed class GetDeviceFollows(FictionDbContext context) : IUseCase, INa
         string? deviceId,
         CancellationToken cancellationToken = default)
     {
-        if (!DeviceIdHeader.IsValid(deviceId)) return CommonErrors.Device.InvalidIdentifier;
+        if (!DeviceIdHeader.IsValid(deviceId))
+        {
+            return CommonErrors.Device.InvalidIdentifier;
+        }
 
-        var authors = await context.DeviceAuthorFollows
+
+        List<DeviceFollowedAuthorItem> authors = await context.DeviceAuthorFollows
             .AsNoTracking()
             .Where(follow => follow.DeviceId == deviceId)
             .Join(
@@ -44,7 +48,7 @@ internal sealed class GetDeviceFollows(FictionDbContext context) : IUseCase, INa
             .Select(item => new DeviceFollowedAuthorItem(item.Id, item.Name))
             .ToListAsync(cancellationToken);
 
-        var stories = await context.DeviceStoryFollows
+        List<DeviceFollowedStoryItem> stories = await context.DeviceStoryFollows
             .AsNoTracking()
             .Where(follow => follow.DeviceId == deviceId)
             .Join(
@@ -67,13 +71,13 @@ internal sealed class GetDeviceFollows(FictionDbContext context) : IUseCase, INa
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapGet("device/follows", async (
+            return builder.MapGet("device/follows", static async (
                 [FromHeader(Name = DeviceIdHeader.Name)] string? deviceId,
                 [AsParameters] GetDeviceFollowsQuery query,
                 GetDeviceFollows useCase,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(deviceId, cancellationToken);
+                Result<GetDeviceFollowsResponse> result = await useCase.HandleAsync(deviceId, cancellationToken);
                 return result.ToOkResult(query);
             })
             .WithSummary("Get Device Follows")

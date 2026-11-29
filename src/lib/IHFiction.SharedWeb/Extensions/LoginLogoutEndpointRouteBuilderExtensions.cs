@@ -1,67 +1,71 @@
+using IHFiction.SharedWeb.Infrastructure;
+
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Mvc;
-
-using IHFiction.SharedWeb.Infrastructure;
+using Microsoft.AspNetCore.Routing;
 
 namespace IHFiction.SharedWeb.Extensions;
 
 public static class LoginLogoutEndpointRouteBuilderExtensions
 {
-    public static IEndpointConventionBuilder MapLoginAndLogout(this IEndpointRouteBuilder builder, string cookieScheme, string oidcScheme)
+    extension(IEndpointRouteBuilder builder)
     {
-        var group = builder.MapGroup("");
-
-        group.MapGet("login", (string? returnUrl, IHttpContextAccessor context) =>
-            TypedResults.Challenge(CreateLoginProperties(returnUrl, context.HttpContext))).AllowAnonymous();
-
-        group.MapGet("register", (string? returnUrl, IHttpContextAccessor context) =>
-            TypedResults.Challenge(CreateRegisterProperties(returnUrl, context.HttpContext))).AllowAnonymous();
-
-        group.MapPost("logout", ([FromForm] string? returnUrl, IHttpContextAccessor context) =>
-            TypedResults.SignOut(CreateLogoutProperties(returnUrl, context.HttpContext), [cookieScheme, oidcScheme]));
-
-        group.MapGet("refresh", async Task<IResult> (
-            string? returnUrl,
-            HttpContext httpContext,
-            CookieOidcRefresher refresher,
-            CancellationToken cancellationToken) =>
+        public IEndpointConventionBuilder MapLoginAndLogout(string cookieScheme, string oidcScheme)
         {
-            var authProperties = GetAuthProperties(returnUrl, httpContext);
-            var refreshed = await refresher.TryRefreshAuthenticationAsync(httpContext, cookieScheme, oidcScheme, cancellationToken);
+            RouteGroupBuilder group = builder.MapGroup("");
 
-            return refreshed
-                ? TypedResults.LocalRedirect(authProperties.RedirectUri!)
-                : TypedResults.Challenge(authProperties);
-        }).AllowAnonymous();
+            group.MapGet("login", (string? returnUrl, IHttpContextAccessor context) =>
+                TypedResults.Challenge(CreateLoginProperties(returnUrl, context.HttpContext))).AllowAnonymous();
 
-        return group;
+            group.MapGet("register", (string? returnUrl, IHttpContextAccessor context) =>
+                TypedResults.Challenge(CreateRegisterProperties(returnUrl, context.HttpContext))).AllowAnonymous();
+
+            group.MapPost("logout", ([FromForm] string? returnUrl, IHttpContextAccessor context) =>
+                TypedResults.SignOut(CreateLogoutProperties(returnUrl, context.HttpContext), [cookieScheme, oidcScheme]));
+
+            group.MapGet("refresh", async Task<IResult> (
+                string? returnUrl,
+                HttpContext httpContext,
+                CookieOidcRefresher refresher,
+                CancellationToken cancellationToken) =>
+            {
+                AuthenticationProperties authProperties = GetAuthProperties(returnUrl, httpContext);
+                bool refreshed = await refresher.TryRefreshAuthenticationAsync(httpContext, cookieScheme, oidcScheme, cancellationToken);
+
+                return refreshed
+                    ? TypedResults.LocalRedirect(authProperties.RedirectUri!)
+                    : TypedResults.Challenge(authProperties);
+            }).AllowAnonymous();
+
+            return group;
+        }
+
+        public IEndpointConventionBuilder MapAuthShortcuts()
+        {
+            RouteGroupBuilder group = builder.MapGroup("");
+
+            group.MapGet("/login", static (string? returnUrl, IHttpContextAccessor context) =>
+                TypedResults.Challenge(CreateLoginProperties(returnUrl, context.HttpContext))).AllowAnonymous();
+
+            group.MapGet("/signup", static (string? returnUrl, IHttpContextAccessor context) =>
+                TypedResults.Challenge(CreateRegisterProperties(returnUrl, context.HttpContext))).AllowAnonymous();
+
+            group.MapGet("/register", static (string? returnUrl, IHttpContextAccessor context) =>
+                TypedResults.Challenge(CreateRegisterProperties(returnUrl, context.HttpContext))).AllowAnonymous();
+
+            return group;
+        }
     }
 
-    public static IEndpointConventionBuilder MapAuthShortcuts(this IEndpointRouteBuilder builder)
-    {
-        var group = builder.MapGroup("");
-
-        group.MapGet("/login", (string? returnUrl, IHttpContextAccessor context) =>
-            TypedResults.Challenge(CreateLoginProperties(returnUrl, context.HttpContext))).AllowAnonymous();
-
-        group.MapGet("/signup", (string? returnUrl, IHttpContextAccessor context) =>
-            TypedResults.Challenge(CreateRegisterProperties(returnUrl, context.HttpContext))).AllowAnonymous();
-
-        group.MapGet("/register", (string? returnUrl, IHttpContextAccessor context) =>
-            TypedResults.Challenge(CreateRegisterProperties(returnUrl, context.HttpContext))).AllowAnonymous();
-
-        return group;
-    }
 
     internal static AuthenticationProperties CreateLogoutProperties(string? returnUrl, HttpContext? context)
     {
-        var pathBase = context?.Request.PathBase ?? PathString.Empty;
-        var fallback = $"{pathBase}/";
-        var destination = fallback;
+        PathString pathBase = context?.Request.PathBase ?? PathString.Empty;
+        string fallback = $"{pathBase}/";
+        string destination = fallback;
 
         if (RedirectHttpResult.IsLocalUrl(returnUrl))
         {
@@ -69,7 +73,7 @@ public static class LoginLogoutEndpointRouteBuilderExtensions
                 ? $"{pathBase}{returnUrl[1..]}"
                 : returnUrl;
 
-            var relative = destination.StartsWith(fallback, StringComparison.OrdinalIgnoreCase) && fallback.Length > 1
+            string relative = destination.StartsWith(fallback, StringComparison.OrdinalIgnoreCase) && fallback.Length > 1
                 ? destination[fallback.Length..].TrimStart('/')
                 : destination.TrimStart('/');
 
@@ -87,8 +91,8 @@ public static class LoginLogoutEndpointRouteBuilderExtensions
 
     private static AuthenticationProperties GetAuthProperties(string? returnUrl, HttpContext? context)
     {
-        var pathBase = context?.Request.PathBase ?? "/";
-        var fallback = pathBase.Value ?? "/";
+        PathString pathBase = context?.Request.PathBase ?? "/";
+        string fallback = pathBase.Value ?? "/";
         if (string.IsNullOrEmpty(fallback))
         {
             fallback = "/";
@@ -99,11 +103,11 @@ public static class LoginLogoutEndpointRouteBuilderExtensions
             return new AuthenticationProperties { RedirectUri = fallback };
         }
 
-        var destination = returnUrl.StartsWith("~/", StringComparison.Ordinal)
+        string destination = returnUrl.StartsWith("~/", StringComparison.Ordinal)
             ? $"{pathBase}{returnUrl[1..]}"
             : returnUrl;
 
-        var relative = destination.StartsWith(fallback, StringComparison.OrdinalIgnoreCase) && fallback.Length > 1
+        string relative = destination.StartsWith(fallback, StringComparison.OrdinalIgnoreCase) && fallback.Length > 1
             ? destination[fallback.Length..].TrimStart('/')
             : destination.TrimStart('/');
 
@@ -120,14 +124,14 @@ public static class LoginLogoutEndpointRouteBuilderExtensions
 
     internal static AuthenticationProperties CreateLoginProperties(string? returnUrl, HttpContext? context)
     {
-        var properties = GetAuthProperties(returnUrl, context);
+        AuthenticationProperties properties = GetAuthProperties(returnUrl, context);
         properties.IsPersistent = true;
         return properties;
     }
 
     internal static AuthenticationProperties CreateRegisterProperties(string? returnUrl, HttpContext? context)
     {
-        var properties = CreateLoginProperties(returnUrl, context);
+        AuthenticationProperties properties = CreateLoginProperties(returnUrl, context);
         properties.Items["kc_action"] = "register";
         return properties;
     }

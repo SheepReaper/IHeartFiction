@@ -1,4 +1,5 @@
 using IHFiction.FictionApi.Features.Authoring;
+
 namespace IHFiction.UnitTests.Features.Authoring;
 
 /// <summary>
@@ -11,12 +12,12 @@ public class PublishWorkTests
     public void PublishStoryResponse_WithChapters_ShowsCorrectStructure()
     {
         // Arrange
-        var storyId = Ulid.NewUlid();
-        var publishedAt = DateTime.UtcNow;
-        var updatedAt = DateTime.UtcNow.AddMinutes(1);
+        Ulid storyId = Ulid.NewUlid();
+        DateTime publishedAt = DateTime.UtcNow;
+        DateTime updatedAt = DateTime.UtcNow.AddMinutes(1);
 
         // Act
-        var response = new PublishWork.PublishWorkResponse(
+        PublishWork.PublishWorkResponse response = new(
             storyId,
             "Chapter-based Story",
             "A story with chapters",
@@ -36,12 +37,12 @@ public class PublishWorkTests
     public void PublishStoryResponse_WithBooks_ShowsCorrectStructure()
     {
         // Arrange
-        var storyId = Ulid.NewUlid();
-        var publishedAt = DateTime.UtcNow;
-        var updatedAt = DateTime.UtcNow.AddMinutes(1);
+        Ulid storyId = Ulid.NewUlid();
+        DateTime publishedAt = DateTime.UtcNow;
+        DateTime updatedAt = DateTime.UtcNow.AddMinutes(1);
 
         // Act
-        var response = new PublishWork.PublishWorkResponse(
+        PublishWork.PublishWorkResponse response = new(
             storyId,
             "Series Story",
             "A story series with books",

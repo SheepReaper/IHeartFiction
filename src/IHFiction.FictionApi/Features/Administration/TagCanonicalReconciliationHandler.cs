@@ -2,9 +2,11 @@
 
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Searching.Domain;
+using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Features.Authoring;
 
 using Microsoft.EntityFrameworkCore;
+
 namespace IHFiction.FictionApi.Features.Administration;
 
 public sealed class TagCanonicalReconciliationHandler(FictionDbContext context)
@@ -13,7 +15,7 @@ public sealed class TagCanonicalReconciliationHandler(FictionDbContext context)
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        var createdTag = await context.Tags
+        Tag? createdTag = await context.Tags
             .Include(tag => tag.Works)
             .FirstOrDefaultAsync(tag => tag.Id == message.TagId, cancellationToken);
 
@@ -27,7 +29,7 @@ public sealed class TagCanonicalReconciliationHandler(FictionDbContext context)
             return;
         }
 
-        var candidateTags = await context.Tags.OfType<CanonicalTag>()
+        List<CanonicalTag> candidateTags = await context.Tags.OfType<CanonicalTag>()
             .Where(tag => tag.Id != createdTag.Id && tag.NormalizedKey == createdTag.NormalizedKey)
             .Include(tag => tag.Synonyms)
             .Include(tag => tag.Works)
@@ -35,22 +37,22 @@ public sealed class TagCanonicalReconciliationHandler(FictionDbContext context)
             .ThenBy(tag => tag.Id)
             .ToListAsync(cancellationToken);
 
-        var duplicates = candidateTags.ToList();
+        List<CanonicalTag> duplicates = [.. candidateTags];
 
         if (duplicates.Count == 0)
         {
             return;
         }
 
-        var canonicalTag = duplicates
+        CanonicalTag canonicalTag = duplicates
             .Append((CanonicalTag)createdTag)
             .OrderBy(tag => tag.CreatedAt)
             .ThenBy(tag => tag.Id)
             .First();
 
-        foreach (var duplicateTag in duplicates.Append((CanonicalTag)createdTag).Where(tag => tag.Id != canonicalTag.Id).ToArray())
+        foreach (CanonicalTag? duplicateTag in duplicates.Append((CanonicalTag)createdTag).Where(tag => tag.Id != canonicalTag.Id).ToArray())
         {
-            foreach (var work in duplicateTag.Works.ToArray())
+            foreach (Work? work in duplicateTag.Works.ToArray())
             {
                 if (!canonicalTag.Works.Any(candidate => candidate.Id == work.Id))
                 {
@@ -60,15 +62,15 @@ public sealed class TagCanonicalReconciliationHandler(FictionDbContext context)
                 work.Tags.Remove(duplicateTag);
             }
 
-            foreach (var synonym in duplicateTag.Synonyms)
+            foreach (SynonymTag synonym in duplicateTag.Synonyms)
             {
                 synonym.CanonicalTag = canonicalTag;
                 synonym.CanonicalTagId = canonicalTag.Id;
             }
 
-            var category = duplicateTag.Category;
-            var subcategory = duplicateTag.Subcategory;
-            var value = duplicateTag.Value;
+            string category = duplicateTag.Category;
+            string? subcategory = duplicateTag.Subcategory;
+            string value = duplicateTag.Value;
 
             await context.SaveChangesAsync(cancellationToken);
             context.Tags.Remove(duplicateTag);

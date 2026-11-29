@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Searching.Domain;
+using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Infrastructure;
@@ -55,13 +56,17 @@ internal sealed class ResolveTagLanding(FictionDbContext context) : IUseCase, IN
         bool includeStoryCount = true,
         CancellationToken cancellationToken = default)
     {
-        if (!TagRouteSpec.TryParse(spec, out var tokens, out _)) return Errors.InvalidSpec;
+        if (!TagRouteSpec.TryParse(spec, out IReadOnlyList<TagRouteToken>? tokens, out _))
+        {
+            return Errors.InvalidSpec;
+        }
 
-        var requestedIds = tokens.Where(token => token.TagId is not null).Select(token => token.TagId!.Value).ToArray();
-        var normalizedKeys = tokens.Where(token => token.NormalizedKey is not null).Select(token => token.NormalizedKey!).ToArray();
-        var normalizedValues = tokens.Where(token => !token.IsFullyQualified).Select(token => token.NormalizedValue).ToArray();
 
-        var candidates = await context.Tags
+        Ulid[] requestedIds = [.. tokens.Where(token => token.TagId is not null).Select(token => token.TagId!.Value)];
+        string[] normalizedKeys = [.. tokens.Where(token => token.NormalizedKey is not null).Select(token => token.NormalizedKey!)];
+        string[] normalizedValues = [.. tokens.Where(token => !token.IsFullyQualified).Select(token => token.NormalizedValue)];
+
+        List<CandidateTag> candidates = await context.Tags
             .AsNoTracking()
             .Where(tag => requestedIds.Contains(tag.Id)
                 || normalizedKeys.Contains(tag.NormalizedKey)
@@ -74,21 +79,25 @@ internal sealed class ResolveTagLanding(FictionDbContext context) : IUseCase, IN
                 tag.NormalizedKey))
             .ToListAsync(cancellationToken);
 
-        var canonicalIds = new List<Ulid>(tokens.Count);
-        foreach (var token in tokens)
+        List<Ulid> canonicalIds = [with(tokens.Count)];
+        foreach (TagRouteToken token in tokens)
         {
-            var matches = candidates
+            Ulid[] matches = [.. candidates
                 .Where(candidate => Matches(token, candidate))
                 .Select(candidate => candidate.CanonicalTagId)
-                .Distinct()
-                .ToArray();
+                .Distinct()];
 
-            if (matches.Length == 0) return Errors.NotFound;
+            if (matches.Length == 0)
+            {
+                return Errors.NotFound;
+            }
+
+
             if (matches.Length > 1)
             {
-                var matchingTags = await context.Tags.AsNoTracking().OfType<CanonicalTag>()
+                List<CanonicalTag> matchingTags = await context.Tags.AsNoTracking().OfType<CanonicalTag>()
                     .Where(tag => matches.Contains(tag.Id)).ToListAsync(cancellationToken);
-                var urls = matchingTags.Select(tag => TagRouteSpec.BuildPath(
+                IOrderedEnumerable<string> urls = matchingTags.Select(tag => TagRouteSpec.BuildPath(
                     TagRouteSpec.CreateRouteToken(tag.Id, tag.Category, tag.Subcategory, tag.Value)))
                     .OrderBy(url => url, StringComparer.Ordinal);
                 return Errors.Conflict with { Description = $"{Errors.Conflict.Description} Candidates: {string.Join(", ", urls)}" };
@@ -97,13 +106,13 @@ internal sealed class ResolveTagLanding(FictionDbContext context) : IUseCase, IN
         }
 
         canonicalIds = [.. canonicalIds.Distinct()];
-        var canonicalEntities = await context.Tags
+        List<CanonicalTag> canonicalEntities = await context.Tags
             .AsNoTracking()
             .OfType<CanonicalTag>()
             .Where(tag => canonicalIds.Contains(tag.Id))
             .Include(tag => tag.Synonyms)
             .ToListAsync(cancellationToken);
-        var canonicalTags = canonicalEntities
+        List<ResolvedTagItem> canonicalTags = [.. canonicalEntities
             .Select(tag => new ResolvedTagItem(
                 tag.Id,
                 tag.Category,
@@ -111,16 +120,19 @@ internal sealed class ResolveTagLanding(FictionDbContext context) : IUseCase, IN
                 tag.Value,
                 tag.NormalizedKey,
                 TagRouteSpec.CreateRouteToken(tag.Id, tag.Category, tag.Subcategory, tag.Value),
-                [.. tag.Synonyms.Select(synonym => synonym.Id), tag.Id]))
-            .ToList();
+                [.. tag.Synonyms.Select(synonym => synonym.Id), tag.Id]))];
 
-        if (canonicalTags.Count != canonicalIds.Count) return Errors.NotFound;
+        if (canonicalTags.Count != canonicalIds.Count)
+        {
+            return Errors.NotFound;
+        }
 
-        var orderedTags = canonicalTags.OrderBy(tag => tag.RouteKey, StringComparer.Ordinal).ToArray();
-        var storyCount = 0;
+
+        ResolvedTagItem[] orderedTags = [.. canonicalTags.OrderBy(tag => tag.RouteKey, StringComparer.Ordinal)];
+        int storyCount = 0;
         if (includeStoryCount)
         {
-            var stories = context.Stories.AsNoTracking().Where(story => story.PublishedAt != null);
+            IQueryable<Story> stories = context.Stories.AsNoTracking().Where(story => story.PublishedAt != null);
             stories = orderedTags
                 .Select(tag => tag.FamilyTagIds)
                 .Aggregate(stories, (current, familyIds) =>
@@ -135,14 +147,24 @@ internal sealed class ResolveTagLanding(FictionDbContext context) : IUseCase, IN
             storyCount);
     }
 
-    private static bool MatchesValue(string normalizedKey, string normalizedValue) =>
-        normalizedKey == normalizedValue || normalizedKey.EndsWith(":" + normalizedValue, StringComparison.Ordinal);
+    private static bool MatchesValue(string normalizedKey, string normalizedValue)
+    {
+        return normalizedKey == normalizedValue || normalizedKey.EndsWith(":" + normalizedValue, StringComparison.Ordinal);
+    }
+
 
     private static bool Matches(TagRouteToken token, CandidateTag candidate)
     {
-        if (token.TagId is not null) return candidate.TagId == token.TagId.Value;
-        if (token.NormalizedKey is not null) return candidate.NormalizedKey == token.NormalizedKey;
-        return MatchesValue(candidate.NormalizedKey, token.NormalizedValue);
+        return token.TagId is not null
+            ? candidate.TagId == token.TagId.Value
+            : MatchesTagKey(token, candidate);
+    }
+
+    private static bool MatchesTagKey(TagRouteToken token, CandidateTag candidate)
+    {
+        return token.NormalizedKey is not null
+            ? candidate.NormalizedKey == token.NormalizedKey
+            : MatchesValue(candidate.NormalizedKey, token.NormalizedValue);
     }
 
     private sealed record CandidateTag(Ulid TagId, Ulid CanonicalTagId, string NormalizedKey);
@@ -153,8 +175,10 @@ internal sealed class ResolveTagLanding(FictionDbContext context) : IUseCase, IN
     {
         public string Name => EndpointName;
 
-        public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder) => builder
-            .MapGet("tags/resolve", async (
+        public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
+        {
+            return builder
+            .MapGet("tags/resolve", static async (
                 [AsParameters] ResolveTagLandingQuery query,
                 ResolveTagLanding useCase,
                 CancellationToken cancellationToken) =>
@@ -167,5 +191,7 @@ internal sealed class ResolveTagLanding(FictionDbContext context) : IUseCase, IN
             .AllowAnonymous()
             .WithStandardResponses(unauthorized: false, forbidden: false)
             .Produces<ResolveTagLandingResponse>();
+        }
+
     }
 }

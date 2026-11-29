@@ -11,7 +11,8 @@ public sealed class ReadTrackingService(IFictionApiClient client, DeviceIdentity
         int activeSeconds,
         CancellationToken cancellationToken = default)
     {
-        var body = new RecordWorkReadBody
+        RecordWorkReadBody body = new()
+
         {
             ActiveSeconds = activeSeconds,
             HasMeaningfulInteraction = true

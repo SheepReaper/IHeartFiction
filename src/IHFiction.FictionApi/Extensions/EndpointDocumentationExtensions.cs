@@ -23,62 +23,65 @@ internal static class EndpointDocumentationExtensions
         }
     }
 
-    /// <summary>
-    /// Adds standard error response documentation for common HTTP status codes.
-    /// </summary>
-    /// <param name="builder">The route handler builder</param>
-    /// <param name="options">Standard response options</param>
-    /// <returns>The route handler builder for method chaining</returns>
-    public static RouteHandlerBuilder WithStandardResponses(
-        this RouteHandlerBuilder builder,
-        StandardResponseOptions options)
+    extension(RouteHandlerBuilder builder)
     {
-        if (options.Validation)
+        /// <summary>
+        /// Adds standard error response documentation for common HTTP status codes.
+        /// </summary>
+        /// <param name="options">Standard response options</param>
+        /// <returns>The route handler builder for method chaining</returns>
+        public RouteHandlerBuilder WithStandardResponses(
+            StandardResponseOptions options)
         {
-            builder = builder.ProducesValidationProblem();
-        }
-
-        if (options.Unauthorized)
-        {
-            builder = builder.ProducesProblem(StatusCodes.Status401Unauthorized);
-        }
-
-        if (options.Forbidden)
-        {
-            builder = builder.ProducesProblem(StatusCodes.Status403Forbidden);
-        }
-
-        if (options.NotFound)
-        {
-            builder = builder.ProducesProblem(StatusCodes.Status404NotFound);
-        }
-
-        if (options.Conflict)
-        {
-            builder = builder.ProducesProblem(StatusCodes.Status409Conflict);
-        }
-
-        foreach (var (contentType, (responseType, statusCode)) in options.ContentTypeResponseMap)
-        {
-            builder = builder.Produces(statusCode ?? StatusCodes.Status200OK, responseType, contentType);
-        }
-
-        return builder;
-    }
-
-    public static RouteHandlerBuilder WithStandardResponses(
-        this RouteHandlerBuilder builder,
-        bool conflict = true,
-        bool forbidden = true,
-        bool notFound = true,
-        bool unauthorized = true,
-        bool validation = true) => WithStandardResponses(builder,
-            new()
+            if (options.Validation)
             {
-                Conflict = conflict,
-                Forbidden = forbidden,
-                NotFound = notFound,
-                Unauthorized = unauthorized,
-                Validation = validation
-            });
+                builder = builder.ProducesValidationProblem();
+            }
+
+            if (options.Unauthorized)
+            {
+                builder = builder.ProducesProblem(StatusCodes.Status401Unauthorized);
+            }
+
+            if (options.Forbidden)
+            {
+                builder = builder.ProducesProblem(StatusCodes.Status403Forbidden);
+            }
+
+            if (options.NotFound)
+            {
+                builder = builder.ProducesProblem(StatusCodes.Status404NotFound);
+            }
+
+            if (options.Conflict)
+            {
+                builder = builder.ProducesProblem(StatusCodes.Status409Conflict);
+            }
+
+            foreach ((string? contentType, (Type? responseType, int? statusCode)) in options.ContentTypeResponseMap)
+            {
+                builder = builder.Produces(statusCode ?? StatusCodes.Status200OK, responseType, contentType);
+            }
+
+            return builder;
+        }
+
+        public RouteHandlerBuilder WithStandardResponses(
+            bool conflict = true,
+            bool forbidden = true,
+            bool notFound = true,
+            bool unauthorized = true,
+            bool validation = true)
+        {
+            return WithStandardResponses(builder,
+                new()
+                {
+                    Conflict = conflict,
+                    Forbidden = forbidden,
+                    NotFound = notFound,
+                    Unauthorized = unauthorized,
+                    Validation = validation
+                });
+        }
+    }
 }

@@ -1,7 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
 
-
 using IHFiction.SharedKernel.Validation;
 
 namespace IHFiction.SharedKernel.Markdown;
@@ -41,10 +40,10 @@ public sealed class ValidMarkdownAttribute : ValidationAttribute
         try
         {
             // Use default options for now - this will be enhanced when we add DI support
-            var markdownOptions = new MarkdownOptions();
-            var isDevelopment = false; // Conservative default
+            MarkdownOptions markdownOptions = new();
+            bool isDevelopment = false; // Conservative default
 
-            var validationResult = ValidateMarkdownContent(stringValue, markdownOptions, isDevelopment);
+            MarkdownValidationResult validationResult = ValidateMarkdownContent(stringValue, markdownOptions, isDevelopment);
             return !validationResult.IsValid ? new ValidationResult(validationResult.ErrorMessage) : ValidationResult.Success;
         }
         catch (ArgumentException ex)
@@ -69,11 +68,11 @@ public sealed class ValidMarkdownAttribute : ValidationAttribute
         }
 
         // Validate images
-        var imageMatches = ValidationRegexPatterns.MarkdownImage().Matches(content);
+        MatchCollection imageMatches = ValidationRegexPatterns.MarkdownImage().Matches(content);
         foreach (Match match in imageMatches)
         {
-            var url = match.Groups[2].Value.Trim();
-            var imageValidation = ValidateImageUrl(url, options, isDevelopment);
+            string url = match.Groups[2].Value.Trim();
+            MarkdownValidationResult imageValidation = ValidateImageUrl(url, options, isDevelopment);
             if (!imageValidation.IsValid)
             {
                 return imageValidation;
@@ -81,11 +80,11 @@ public sealed class ValidMarkdownAttribute : ValidationAttribute
         }
 
         // Validate links
-        var linkMatches = ValidationRegexPatterns.MarkdownLink().Matches(content);
+        MatchCollection linkMatches = ValidationRegexPatterns.MarkdownLink().Matches(content);
         foreach (Match match in linkMatches)
         {
-            var url = match.Groups[2].Value.Trim();
-            var linkValidation = ValidateLinkUrl(url, options, isDevelopment);
+            string url = match.Groups[2].Value.Trim();
+            MarkdownValidationResult linkValidation = ValidateLinkUrl(url, options, isDevelopment);
             if (!linkValidation.IsValid)
             {
                 return linkValidation;
@@ -120,28 +119,31 @@ public sealed class ValidMarkdownAttribute : ValidationAttribute
     /// </summary>
     private static MarkdownValidationResult ValidateBase64Image(string dataUri, MarkdownOptions options)
     {
-        var match = ValidationRegexPatterns.Base64Image().Match(dataUri);
+        Match match = ValidationRegexPatterns.Base64Image().Match(dataUri);
         if (!match.Success)
         {
             return MarkdownValidationResult.Invalid("Invalid base64 image format. Only PNG, JPEG, GIF, WebP, and SVG images are allowed.");
         }
 
-        var base64Data = match.Groups[2].Value;
-        
+        string base64Data = match.Groups[2].Value;
+
+
         try
         {
             // Calculate approximate size (base64 is ~33% larger than binary)
-            var approximateSize = (base64Data.Length * 3) / 4;
-            
+            int approximateSize = base64Data.Length * 3 / 4;
+
+
             if (approximateSize > options.MaxBase64ImageSizeBytes)
             {
-                var maxSizeMB = options.MaxBase64ImageSizeBytes / (1024.0 * 1024.0);
+                double maxSizeMB = options.MaxBase64ImageSizeBytes / (1024.0 * 1024.0);
                 return MarkdownValidationResult.Invalid($"Base64 image exceeds maximum size of {maxSizeMB:F1}MB.");
             }
 
             // Validate base64 format
             Convert.FromBase64String(base64Data);
-            
+
+
             return MarkdownValidationResult.Valid();
         }
         catch (FormatException)
@@ -155,23 +157,23 @@ public sealed class ValidMarkdownAttribute : ValidationAttribute
     /// </summary>
     private static MarkdownValidationResult ValidateRemoteImageUrl(string url, MarkdownOptions options, bool isDevelopment)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
         {
             return MarkdownValidationResult.Invalid($"Invalid image URL: {url}");
         }
 
         // Check protocol
-        var isHttpsAllowed = uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase);
-        var isHttpAllowed = uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) && isDevelopment && options.AllowInsecureHttp;
+        bool isHttpsAllowed = uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase);
+        bool isHttpAllowed = uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) && isDevelopment && options.AllowInsecureHttp;
 
         if (!isHttpsAllowed && !isHttpAllowed)
         {
-            var requiredProtocol = isDevelopment && options.AllowInsecureHttp ? "HTTP or HTTPS" : "HTTPS";
+            string requiredProtocol = isDevelopment && options.AllowInsecureHttp ? "HTTP or HTTPS" : "HTTPS";
             return MarkdownValidationResult.Invalid($"Image URLs must use {requiredProtocol} protocol: {url}");
         }
 
         // Check domain whitelist
-        var domain = uri.Host.ToUpperInvariant();
+        string domain = uri.Host.ToUpperInvariant();
         return !options.AllowedImageDomains.Contains(domain)
             ? MarkdownValidationResult.Invalid($"Image domain not allowed: {domain}")
             : MarkdownValidationResult.Valid();
@@ -200,25 +202,25 @@ public sealed class ValidMarkdownAttribute : ValidationAttribute
             return MarkdownValidationResult.Invalid($"Invalid link URL format: {url}");
         }
 
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
         {
             return MarkdownValidationResult.Invalid($"Invalid link URL: {url}");
         }
 
         // Check protocol (only HTTPS for links, or HTTP in development)
-        var isHttpsAllowed = uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase);
-        var isHttpAllowed = uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) && isDevelopment && options.AllowInsecureHttp;
+        bool isHttpsAllowed = uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase);
+        bool isHttpAllowed = uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) && isDevelopment && options.AllowInsecureHttp;
 
         if (!isHttpsAllowed && !isHttpAllowed)
         {
-            var requiredProtocol = isDevelopment && options.AllowInsecureHttp ? "HTTP or HTTPS" : "HTTPS";
+            string requiredProtocol = isDevelopment && options.AllowInsecureHttp ? "HTTP or HTTPS" : "HTTPS";
             return MarkdownValidationResult.Invalid($"Link URLs must use {requiredProtocol} protocol: {url}");
         }
 
         // Check domain whitelist if configured
         if (!options.AllowAllHttpsLinks && options.AllowedLinkDomains.Count > 0)
         {
-            var domain = uri.Host.ToUpperInvariant();
+            string domain = uri.Host.ToUpperInvariant();
             if (!options.AllowedLinkDomains.Contains(domain))
             {
                 return MarkdownValidationResult.Invalid($"Link domain not allowed: {domain}");
@@ -242,7 +244,16 @@ public sealed class ValidMarkdownAttribute : ValidationAttribute
             ErrorMessage = errorMessage;
         }
 
-        public static MarkdownValidationResult Valid() => new(true);
-        public static MarkdownValidationResult Invalid(string errorMessage) => new(false, errorMessage);
+        public static MarkdownValidationResult Valid()
+        {
+            return new(true);
+        }
+
+
+        public static MarkdownValidationResult Invalid(string errorMessage)
+        {
+            return new(false, errorMessage);
+        }
+
     }
 }

@@ -1,21 +1,27 @@
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations;
-
 using IHFiction.Data;
 using IHFiction.Data.Contexts;
 using IHFiction.MigrationService;
 
-using OpenTelemetry.Exporter;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 
-var builder = Host.CreateApplicationBuilder(args);
+using OpenTelemetry.Exporter;
+HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
 
 if (builder.Configuration["SecretsPath"] is string secretsPath)
+{
     builder.Configuration.AddKeyPerFile(secretsPath, optional: true, reloadOnChange: true);
+}
 
 if (builder.Configuration["Dashboard:Otlp:PrimaryApiKey"] is string otlpApiKey)
+{
     builder.Services.Configure<OtlpExporterOptions>(o => o.Headers = $"x-otlp-api-key={otlpApiKey}");
-    
-else if(builder.Environment.IsProduction()) throw new InvalidOperationException("Dashboard:Otlp:PrimaryApiKey configuration is required");
+}
+else if (builder.Environment.IsProduction())
+{
+    throw new InvalidOperationException("Dashboard:Otlp:PrimaryApiKey configuration is required");
+}
+
 
 TimeProvider dateTime = TimeProvider.System;
 
@@ -32,6 +38,6 @@ builder.AddNpgsqlDbContext<FictionDbContext>(
         .UseSnakeCaseNamingConvention()
         .WithDefaultInterceptors(dateTime));
 
-var host = builder.Build();
+IHost host = builder.Build();
 
 await host.RunAsync();

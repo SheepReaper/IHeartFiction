@@ -1,53 +1,53 @@
-using IHFiction.SharedWeb.Services;
 using IHFiction.SharedKernel.Infrastructure;
 using IHFiction.SharedWeb.Extensions;
+using IHFiction.SharedWeb.Services;
 
 namespace IHFiction.SharedWeb.Features.Following;
 
 public sealed class NotificationService
 {
     private readonly IFictionApiClient _client;
-    private readonly Func<Task<string?>> getOrCreateDeviceIdAsync;
+    private readonly Func<Task<string?>> _getOrCreateDeviceIdAsync;
 
     public NotificationService(IFictionApiClient client, DeviceIdentityService deviceIdentity)
     {
         ArgumentNullException.ThrowIfNull(deviceIdentity);
         _client = client;
-        getOrCreateDeviceIdAsync = deviceIdentity.GetOrCreateAsync;
+        _getOrCreateDeviceIdAsync = deviceIdentity.GetOrCreateAsync;
     }
 
     public NotificationService(IFictionApiClient client, Func<Task<string?>> getOrCreateDeviceIdAsync)
     {
         _client = client;
-        this.getOrCreateDeviceIdAsync = getOrCreateDeviceIdAsync;
+        this._getOrCreateDeviceIdAsync = getOrCreateDeviceIdAsync;
     }
 
     public async Task<Result<FollowSnapshot>> GetFollowSnapshotAsync(bool isAuthenticated, CancellationToken cancellationToken = default)
     {
         if (isAuthenticated)
         {
-            var ownResult = await _client.GetOwnFollowsAsync(null, cancellationToken).HandleApiException();
-            var authDeviceId = await GetOrCreateDeviceIdAsync();
-            var authDeviceResult = await _client.GetDeviceFollowsAsync(authDeviceId, null, cancellationToken).HandleApiException();
+            Result<GetOwnFollowsResponse> ownResult = await _client.GetOwnFollowsAsync(null, cancellationToken).HandleApiException();
+            string? authDeviceId = await GetOrCreateDeviceIdAsync();
+            Result<GetDeviceFollowsResponse> authDeviceResult = await _client.GetDeviceFollowsAsync(authDeviceId, null, cancellationToken).HandleApiException();
 
             if (ownResult.IsFailure && authDeviceResult.IsFailure)
             {
                 return ownResult.DomainError;
             }
 
-            var ownSnapshot = ownResult.IsFailure
+            FollowSnapshot ownSnapshot = ownResult.IsFailure
                 ? new FollowSnapshot([], [])
                 : MapFollowSnapshot(ownResult.Value);
 
-            var deviceSnapshot = authDeviceResult.IsFailure
+            FollowSnapshot deviceSnapshot = authDeviceResult.IsFailure
                 ? new FollowSnapshot([], [])
                 : MapFollowSnapshot(authDeviceResult.Value);
 
             return MergeFollowSnapshot(ownSnapshot, deviceSnapshot);
         }
 
-        var deviceId = await GetOrCreateDeviceIdAsync();
-        var deviceResult = await _client.GetDeviceFollowsAsync(deviceId, null, cancellationToken).HandleApiException();
+        string? deviceId = await GetOrCreateDeviceIdAsync();
+        Result<GetDeviceFollowsResponse> deviceResult = await _client.GetDeviceFollowsAsync(deviceId, null, cancellationToken).HandleApiException();
         return deviceResult.IsFailure
             ? deviceResult.DomainError
             : MapFollowSnapshot(deviceResult.Value);
@@ -57,28 +57,28 @@ public sealed class NotificationService
     {
         if (isAuthenticated)
         {
-            var ownResult = await _client.GetOwnNotificationsAsync(limit, null, cancellationToken).HandleApiException();
-            var authDeviceId = await GetOrCreateDeviceIdAsync();
-            var authDeviceResult = await _client.GetDeviceNotificationsAsync(authDeviceId, limit, null, cancellationToken).HandleApiException();
+            Result<GetOwnNotificationsResponse> ownResult = await _client.GetOwnNotificationsAsync(limit, null, cancellationToken).HandleApiException();
+            string? authDeviceId = await GetOrCreateDeviceIdAsync();
+            Result<GetDeviceNotificationsResponse> authDeviceResult = await _client.GetDeviceNotificationsAsync(authDeviceId, limit, null, cancellationToken).HandleApiException();
 
             if (ownResult.IsFailure && authDeviceResult.IsFailure)
             {
                 return ownResult.DomainError;
             }
 
-            var ownInbox = ownResult.IsFailure
+            NotificationInbox ownInbox = ownResult.IsFailure
                 ? new NotificationInbox([], 0)
                 : MapNotificationInbox(ownResult.Value);
 
-            var deviceInbox = authDeviceResult.IsFailure
+            NotificationInbox deviceInbox = authDeviceResult.IsFailure
                 ? new NotificationInbox([], 0)
                 : MapNotificationInbox(authDeviceResult.Value);
 
             return MergeNotificationInbox(ownInbox, deviceInbox, limit);
         }
 
-        var deviceId = await GetOrCreateDeviceIdAsync();
-        var deviceResult = await _client.GetDeviceNotificationsAsync(deviceId, limit, null, cancellationToken).HandleApiException();
+        string? deviceId = await GetOrCreateDeviceIdAsync();
+        Result<GetDeviceNotificationsResponse> deviceResult = await _client.GetDeviceNotificationsAsync(deviceId, limit, null, cancellationToken).HandleApiException();
         return deviceResult.IsFailure
             ? deviceResult.DomainError
             : MapNotificationInbox(deviceResult.Value);
@@ -119,14 +119,14 @@ public sealed class NotificationService
             return await _client.MarkDeviceNotificationReadAsync(notificationId, await GetOrCreateDeviceIdAsync(), null, cancellationToken).HandleApiException();
         }
 
-        var ownResult = await _client.MarkOwnNotificationReadAsync(notificationId, null, cancellationToken).HandleApiException();
+        Result<LinkedOfMarkOwnNotificationReadResponse> ownResult = await _client.MarkOwnNotificationReadAsync(notificationId, null, cancellationToken).HandleApiException();
         if (ownResult.IsSuccess)
         {
             return ownResult;
         }
 
-        var deviceId = await GetOrCreateDeviceIdAsync();
-        var deviceResult = await _client.MarkDeviceNotificationReadAsync(notificationId, deviceId, null, cancellationToken).HandleApiException();
+        string? deviceId = await GetOrCreateDeviceIdAsync();
+        Result<MarkDeviceNotificationReadResponse> deviceResult = await _client.MarkDeviceNotificationReadAsync(notificationId, deviceId, null, cancellationToken).HandleApiException();
 
         return deviceResult.IsSuccess
             ? deviceResult
@@ -147,63 +147,39 @@ public sealed class NotificationService
 
     public async Task<Result<bool>> IsAuthorFollowedAsync(Ulid authorId, bool isAuthenticated, CancellationToken cancellationToken = default)
     {
-        var followsResult = await GetFollowSnapshotAsync(isAuthenticated, cancellationToken);
-        if (followsResult.IsFailure)
-        {
-            return followsResult.DomainError;
-        }
-
-        return followsResult.Value.Authors.Any(author => author.AuthorId == authorId);
+        Result<FollowSnapshot> followsResult = await GetFollowSnapshotAsync(isAuthenticated, cancellationToken);
+        return followsResult.IsFailure ? (Result<bool>)followsResult.DomainError : (Result<bool>)followsResult.Value.Authors.Any(author => author.AuthorId == authorId);
     }
 
     public async Task<Result<bool>> IsStoryFollowedAsync(Ulid storyId, bool isAuthenticated, CancellationToken cancellationToken = default)
     {
-        var followsResult = await GetFollowSnapshotAsync(isAuthenticated, cancellationToken);
-        if (followsResult.IsFailure)
-        {
-            return followsResult.DomainError;
-        }
-
-        return followsResult.Value.Stories.Any(story => story.StoryId == storyId);
+        Result<FollowSnapshot> followsResult = await GetFollowSnapshotAsync(isAuthenticated, cancellationToken);
+        return followsResult.IsFailure ? (Result<bool>)followsResult.DomainError : (Result<bool>)followsResult.Value.Stories.Any(story => story.StoryId == storyId);
     }
 
     private async Task<string?> GetOrCreateDeviceIdAsync()
     {
-        return await getOrCreateDeviceIdAsync();
+        return await _getOrCreateDeviceIdAsync();
     }
 
-    private static FollowSnapshot MapFollowSnapshot(GetOwnFollowsResponse response) =>
-        new(
-            response.Authors.Select(author => new FollowedAuthor(ParseUlid(author.AuthorId), author.Name)).ToList(),
-            response.Stories.Select(story => new FollowedStory(ParseUlid(story.StoryId), story.Title, story.IsPublished)).ToList());
+    private static FollowSnapshot MapFollowSnapshot(GetOwnFollowsResponse response)
+    {
+        return new(
+            [.. response.Authors.Select(static author => new FollowedAuthor(ParseUlid(author.AuthorId), author.Name))],
+            [.. response.Stories.Select(static story => new FollowedStory(ParseUlid(story.StoryId), story.Title, story.IsPublished))]);
+    }
 
-    private static FollowSnapshot MapFollowSnapshot(GetDeviceFollowsResponse response) =>
-        new(
-            response.Authors.Select(author => new FollowedAuthor(ParseUlid(author.AuthorId), author.Name)).ToList(),
-            response.Stories.Select(story => new FollowedStory(ParseUlid(story.StoryId), story.Title, story.IsPublished)).ToList());
+    private static FollowSnapshot MapFollowSnapshot(GetDeviceFollowsResponse response)
+    {
+        return new(
+            [.. response.Authors.Select(static author => new FollowedAuthor(ParseUlid(author.AuthorId), author.Name))],
+            [.. response.Stories.Select(static story => new FollowedStory(ParseUlid(story.StoryId), story.Title, story.IsPublished))]);
+    }
 
-    private static NotificationInbox MapNotificationInbox(GetOwnNotificationsResponse response) =>
-        new(
-            response.Items.Select(item => new NotificationListItem(
-                ParseUlid(item.NotificationId),
-                item.Kind,
-                item.Title,
-                item.Body,
-                item.TargetPath,
-                item.EventOccurredAt.UtcDateTime,
-                item.DeliveredAt.UtcDateTime,
-                item.ReadAt?.UtcDateTime,
-                ParseUlid(item.AuthorId),
-                item.AuthorName,
-                item.StoryId,
-                item.StoryTitle,
-                item.ChapterId,
-                item.ChapterTitle)).ToList(),
-            response.UnreadCount);
-
-    private static NotificationInbox MapNotificationInbox(GetDeviceNotificationsResponse response) =>
-        new(
-            [.. response.Items.Select(item => new NotificationListItem(
+    private static NotificationInbox MapNotificationInbox(GetOwnNotificationsResponse response)
+    {
+        return new(
+            [.. response.Items.Select(static item => new NotificationListItem(
                 ParseUlid(item.NotificationId),
                 item.Kind,
                 item.Title,
@@ -219,45 +195,66 @@ public sealed class NotificationService
                 item.ChapterId,
                 item.ChapterTitle))],
             response.UnreadCount);
+    }
+
+    private static NotificationInbox MapNotificationInbox(GetDeviceNotificationsResponse response)
+    {
+        return new(
+            [.. response.Items.Select(static item => new NotificationListItem(
+                ParseUlid(item.NotificationId),
+                item.Kind,
+                item.Title,
+                item.Body,
+                item.TargetPath,
+                item.EventOccurredAt.UtcDateTime,
+                item.DeliveredAt.UtcDateTime,
+                item.ReadAt?.UtcDateTime,
+                ParseUlid(item.AuthorId),
+                item.AuthorName,
+                item.StoryId,
+                item.StoryTitle,
+                item.ChapterId,
+                item.ChapterTitle))],
+            response.UnreadCount);
+    }
+
 
     private static FollowSnapshot MergeFollowSnapshot(FollowSnapshot own, FollowSnapshot device)
     {
-        var authors = own.Authors
+        List<FollowedAuthor> authors = [.. own.Authors
             .Concat(device.Authors)
-            .DistinctBy(author => author.AuthorId)
-            .ToList();
+            .DistinctBy(static author => author.AuthorId)];
 
-        var stories = own.Stories
+        List<FollowedStory> stories = [.. own.Stories
             .Concat(device.Stories)
-            .DistinctBy(story => story.StoryId)
-            .ToList();
+            .DistinctBy(static story => story.StoryId)];
 
         return new FollowSnapshot(authors, stories);
     }
 
     private static NotificationInbox MergeNotificationInbox(NotificationInbox own, NotificationInbox device, int limit)
     {
-        var items = own.Items
+        List<NotificationListItem> items = [.. own.Items
             .Concat(device.Items)
-            .GroupBy(item => item.NotificationId)
-            .Select(group =>
+            .GroupBy(static item => item.NotificationId)
+            .Select(static group =>
             {
-                var ordered = group
-                    .OrderByDescending(item => item.DeliveredAt)
-                    .ToList();
+                List<NotificationListItem> ordered = [.. group.OrderByDescending(static item => item.DeliveredAt)];
 
-                return ordered.FirstOrDefault(item => item.ReadAt is null) ?? ordered[0];
+                return ordered.FirstOrDefault(static item => item.ReadAt is null) ?? ordered[0];
             })
-            .OrderByDescending(item => item.DeliveredAt)
-            .Take(limit)
-            .ToList();
+            .OrderByDescending(static item => item.DeliveredAt)
+            .Take(limit)];
 
-        var unreadCount = items.Count(item => item.ReadAt is null);
+        int unreadCount = items.Count(static item => item.ReadAt is null);
         return new NotificationInbox(items, unreadCount);
     }
 
-    private static Ulid ParseUlid(Ulid? value) =>
-        value ?? throw new InvalidOperationException("Expected notification payload to include a required identifier.");
+    private static Ulid ParseUlid(Ulid? value)
+    {
+        return value ?? throw new InvalidOperationException("Expected notification payload to include a required identifier.");
+    }
+
 }
 
 public sealed record FollowSnapshot(

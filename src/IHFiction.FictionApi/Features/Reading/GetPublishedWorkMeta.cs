@@ -67,7 +67,7 @@ internal sealed class GetPublishedWorkMeta(FictionDbContext context) : IUseCase,
         Ulid id,
         CancellationToken cancellationToken = default)
     {
-        var story = await LoadStoryAsync(id, cancellationToken);
+        Story? story = await LoadStoryAsync(id, cancellationToken);
         if (story is not null)
         {
             return story.IsPublished
@@ -75,20 +75,15 @@ internal sealed class GetPublishedWorkMeta(FictionDbContext context) : IUseCase,
                 : Errors.WorkNotPublished;
         }
 
-        var chapter = await LoadChapterAsync(id, cancellationToken);
+        Chapter? chapter = await LoadChapterAsync(id, cancellationToken);
         if (chapter is not null)
         {
-            var readableChildren = await LoadReadableChildrenForChapterAsync(chapter, cancellationToken);
+            List<ReadableWorkItem> readableChildren = await LoadReadableChildrenForChapterAsync(chapter, cancellationToken);
             return BuildChapterMeta(chapter, readableChildren);
         }
 
-        var book = await LoadBookAsync(id, cancellationToken);
-        if (book is not null)
-        {
-            return BuildBookMeta(book);
-        }
-
-        return Errors.WorkNotFound;
+        Book? book = await LoadBookAsync(id, cancellationToken);
+        return book is not null ? BuildBookMeta(book) : (Result<GetPublishedWorkMetaResponse>)Errors.WorkNotFound;
     }
 
     private async Task<Story?> LoadStoryAsync(Ulid id, CancellationToken cancellationToken)
@@ -144,15 +139,14 @@ internal sealed class GetPublishedWorkMeta(FictionDbContext context) : IUseCase,
 
     private static Result<GetPublishedWorkMetaResponse> BuildStoryMeta(Story story)
     {
-        var storyType = GetStoryReaderKind(story);
-        var isDirectlyReadable = storyType == StoryType.SingleBody;
-        var readableChildren = storyType switch
+        string storyType = GetStoryReaderKind(story);
+        bool isDirectlyReadable = storyType == StoryType.SingleBody;
+        List<ReadableWorkItem> readableChildren = storyType switch
         {
-            StoryType.MultiChapter => story.Chapters
+            StoryType.MultiChapter => [.. story.Chapters
                 .Where(c => c.BookId is null && c.IsPublished)
                 .OrderBy(c => c.Order)
-                .Select(c => new ReadableWorkItem(c.Id, c.Title, c.Order, null, null, c.ReadCount))
-                .ToList(),
+                .Select(c => new ReadableWorkItem(c.Id, c.Title, c.Order, null, null, c.ReadCount))],
             StoryType.MultiBook => [.. story.Books
                 .Where(b => b.IsPublished)
                 .OrderBy(b => b.Order)
@@ -211,7 +205,7 @@ internal sealed class GetPublishedWorkMeta(FictionDbContext context) : IUseCase,
         Chapter chapter,
         List<ReadableWorkItem> readableChildren)
     {
-        var story = chapter.Story ?? chapter.Book?.Story;
+        Story? story = chapter.Story ?? chapter.Book?.Story;
         if (story is null)
         {
             return CommonErrors.Story.NotFound;
@@ -227,7 +221,7 @@ internal sealed class GetPublishedWorkMeta(FictionDbContext context) : IUseCase,
             return CommonErrors.Chapter.NotPublished;
         }
 
-        var description = chapter.Book is null
+        string description = chapter.Book is null
             ? $"Read {chapter.Title} from {story.Title} on IHeartFiction."
             : $"Read {chapter.Title} from {chapter.Book.Title}, part of {story.Title}, on IHeartFiction.";
         return new GetPublishedWorkMetaResponse(
@@ -267,11 +261,10 @@ internal sealed class GetPublishedWorkMeta(FictionDbContext context) : IUseCase,
             return CommonErrors.Story.NotPublished;
         }
 
-        var readableChildren = book.Chapters
+        List<ReadableWorkItem> readableChildren = [.. book.Chapters
             .Where(c => c.IsPublished)
             .OrderBy(c => c.Order)
-            .Select(c => new ReadableWorkItem(c.Id, c.Title, c.Order, book.Id, book.Title, c.ReadCount))
-            .ToList();
+            .Select(c => new ReadableWorkItem(c.Id, c.Title, c.Order, book.Id, book.Title, c.ReadCount))];
 
         return new GetPublishedWorkMetaResponse(
             book.Id,
@@ -301,9 +294,9 @@ internal sealed class GetPublishedWorkMeta(FictionDbContext context) : IUseCase,
     private static List<WorkAuthor> OrderAuthors(IEnumerable<Data.Authors.Domain.Author> authors, Ulid ownerId)
     {
         return [.. authors
-            .Select(a => new WorkAuthor(a.Id, a.Name))
-            .OrderBy(a => a.Id, new OwnerFirst(ownerId))
-            .ThenBy(a => a.Id)];
+            .Select(static a => new WorkAuthor(a.Id, a.Name))
+            .OrderBy(static a => a.Id, new OwnerFirst(ownerId))
+            .ThenBy(static a => a.Id)];
     }
 
     private static string GetStoryReaderKind(Story story)
@@ -319,23 +312,28 @@ internal sealed class GetPublishedWorkMeta(FictionDbContext context) : IUseCase,
 
     private sealed class OwnerFirst(Ulid ownerId) : Comparer<Ulid>
     {
-        public override int Compare(Ulid x, Ulid y) => (x, y) switch
+        public override int Compare(Ulid x, Ulid y)
         {
-            { } when x == ownerId && y != ownerId => -1,
-            { } when x != ownerId && y == ownerId => 1,
-            _ => 0
-        };
+            return (x, y) switch
+            {
+                { } when x == ownerId && y != ownerId => -1,
+                { } when x != ownerId && y == ownerId => 1,
+                _ => 0
+            };
+        }
+
     }
 
     public static string EndpointName => nameof(GetPublishedWorkMeta);
 
     internal static List<LinkItem> BuildWorkMetaLinks(LinkService linker, GetPublishedWorkMetaResponse meta)
     {
-        var workId = meta.Id.ToString();
-        var links = new List<LinkItem>
-        {
+        string workId = meta.Id.ToString();
+        List<LinkItem> links =
+
+        [
             linker.Create<GetPublishedWorkMeta>("self", HttpMethods.Get, [new("id", workId)])
-        };
+        ];
 
         if (meta.IsDirectlyReadable)
         {
@@ -368,7 +366,7 @@ internal sealed class GetPublishedWorkMeta(FictionDbContext context) : IUseCase,
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, cancellationToken);
+                Result<GetPublishedWorkMetaResponse> result = await useCase.HandleAsync(id, cancellationToken);
 
                 return result
                     .WithLinks(meta => BuildWorkMetaLinks(linker, meta))

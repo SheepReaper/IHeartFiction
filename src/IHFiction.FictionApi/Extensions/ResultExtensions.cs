@@ -8,46 +8,71 @@ namespace IHFiction.FictionApi.Extensions;
 
 internal static class ResultExtensions
 {
-    public static IResult ToResult(this Result result, Func<IResult> successMapper)
+    extension(Result result)
     {
-        return result.IsSuccess
-            ? successMapper.Invoke()
-            : result.DomainError.ToProblemDetailsResult();    
+        public IResult ToResult(Func<IResult> successMapper)
+        {
+            return result.IsSuccess
+                ? successMapper.Invoke()
+                : result.DomainError.ToProblemDetailsResult();
+
+        }
+
+        public IResult ToOkResult()
+        {
+            return ToResult(result, static () => Results.Ok());
+        }
+
+
+        public IResult ToDeletedResult()
+        {
+            return ToResult(result, Results.NoContent);
+        }
     }
 
-    public static IResult ToResult<T>(this Result<T> result, Func<T, IResult> successMapper)
+    extension<T>(Result<T> result)
     {
-        return result.IsSuccess
-            ? successMapper.Invoke(result.Value)
-            : result.DomainError.ToProblemDetailsResult();
+        public IResult ToResult(Func<T, IResult> successMapper)
+        {
+            return result.IsSuccess
+                ? successMapper.Invoke(result.Value)
+                : result.DomainError.ToProblemDetailsResult();
+        }
+
+        public IResult ToResult(Func<ExpandoObject, IResult> successMapper, IDataShapingSupport shapeQuery)
+        {
+            return result.IsSuccess
+                ? successMapper.Invoke(result.Value.ShapeData(shapeQuery))
+                : result.DomainError.ToProblemDetailsResult();
+        }
+
+        public IResult ToOkResult()
+        {
+            return ToResult(result, static ok => Results.Ok(ok));
+        }
+
+
+        public IResult ToOkResult(IDataShapingSupport shapeQuery)
+        {
+            return ToResult(result, static shaped => Results.Ok(shaped), shapeQuery);
+        }
+
+
+        public IResult ToCreatedResult(string path)
+        {
+            return ToResult(result, created => Results.Created(new Uri(path.ToString(CultureInfo.InvariantCulture), UriKind.Relative), created));
+        }
+
+
+        public IResult ToCreatedResult(string path, IDataShapingSupport shapeQuery)
+        {
+            return ToResult(result, shaped => Results.Created(new Uri(path.ToString(CultureInfo.InvariantCulture), UriKind.Relative), shaped), shapeQuery);
+        }
+
+
+        public IResult ToDeletedResult()
+        {
+            return ToResult(result, static deleted => Results.NoContent());
+        }
     }
-
-    public static IResult ToResult<T>(this Result<T> result, Func<ExpandoObject, IResult> successMapper, IDataShapingSupport shapeQuery)
-    {
-        return result.IsSuccess
-            ? successMapper.Invoke(result.Value.ShapeData(shapeQuery))
-            : result.DomainError.ToProblemDetailsResult();
-    }
-
-    public static IResult ToOkResult(this Result result) =>
-        ToResult(result, () => Results.Ok());
-
-
-    public static IResult ToOkResult<T>(this Result<T> result) =>
-        ToResult(result, ok => Results.Ok(ok));
-    
-    public static IResult ToOkResult<T>(this Result<T> result, IDataShapingSupport shapeQuery) =>
-        ToResult(result, shaped => Results.Ok(shaped), shapeQuery);
-
-    public static IResult ToCreatedResult<T>(this Result<T> result, string path) =>
-        ToResult(result, created => Results.Created(new Uri(path.ToString(CultureInfo.InvariantCulture), UriKind.Relative), created));
-
-    public static IResult ToCreatedResult<T>(this Result<T> result, string path, IDataShapingSupport shapeQuery) =>
-        ToResult(result, shaped => Results.Created(new Uri(path.ToString(CultureInfo.InvariantCulture), UriKind.Relative), shaped), shapeQuery);
-
-    public static IResult ToDeletedResult(this Result result) =>
-        ToResult(result, Results.NoContent);
-
-    public static IResult ToDeletedResult<T>(this Result<T> result) =>
-        ToResult(result, deleted => Results.NoContent());
 }

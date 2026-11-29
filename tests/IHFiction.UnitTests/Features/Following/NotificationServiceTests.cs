@@ -1,9 +1,11 @@
 using FluentAssertions;
 
+using IHFiction.SharedKernel.Infrastructure;
 using IHFiction.SharedWeb;
 using IHFiction.SharedWeb.Features.Following;
 
 using NSubstitute;
+
 namespace IHFiction.UnitTests.Features.Following;
 
 public class NotificationServiceTests
@@ -13,12 +15,12 @@ public class NotificationServiceTests
     [Fact]
     public async Task GetNotificationsAsync_WhenAuthenticated_MergesOwnAndDeviceItems()
     {
-        var sharedNotificationId = Ulid.NewUlid();
-        var ownOnlyNotificationId = Ulid.NewUlid();
-        var deviceOnlyNotificationId = Ulid.NewUlid();
-        var now = DateTimeOffset.UtcNow;
+        Ulid sharedNotificationId = Ulid.NewUlid();
+        Ulid ownOnlyNotificationId = Ulid.NewUlid();
+        Ulid deviceOnlyNotificationId = Ulid.NewUlid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
 
-        var client = Substitute.For<IFictionApiClient>();
+        IFictionApiClient client = Substitute.For<IFictionApiClient>();
         client.GetOwnNotificationsAsync(Arg.Any<int?>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(new GetOwnNotificationsResponse
             {
@@ -41,12 +43,12 @@ public class NotificationServiceTests
                 }
             });
 
-        var service = CreateService(client);
+        NotificationService service = CreateService(client);
 
-        var result = await service.GetNotificationsAsync(true, limit: 10, TestContext.Current.CancellationToken);
+        Result<NotificationInbox> result = await service.GetNotificationsAsync(true, limit: 10, TestContext.Current.CancellationToken);
 
         result.IsSuccess.Should().BeTrue();
-        var inbox = result.Value!;
+        NotificationInbox inbox = result.Value!;
         inbox.Items.Should().HaveCount(3);
         inbox.Items.Select(item => item.NotificationId).Should().Contain([sharedNotificationId, ownOnlyNotificationId, deviceOnlyNotificationId]);
         inbox.Items.Should().BeInDescendingOrder(item => item.DeliveredAt);
@@ -58,11 +60,11 @@ public class NotificationServiceTests
     [Fact]
     public async Task GetFollowSnapshotAsync_WhenAuthenticated_MergesOwnAndDeviceFollows()
     {
-        var sharedAuthorId = Ulid.NewUlid();
-        var ownStoryId = Ulid.NewUlid();
-        var deviceStoryId = Ulid.NewUlid();
+        Ulid sharedAuthorId = Ulid.NewUlid();
+        Ulid ownStoryId = Ulid.NewUlid();
+        Ulid deviceStoryId = Ulid.NewUlid();
 
-        var client = Substitute.For<IFictionApiClient>();
+        IFictionApiClient client = Substitute.For<IFictionApiClient>();
         client.GetOwnFollowsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(new GetOwnFollowsResponse
             {
@@ -89,12 +91,12 @@ public class NotificationServiceTests
                 }
             });
 
-        var service = CreateService(client);
+        NotificationService service = CreateService(client);
 
-        var result = await service.GetFollowSnapshotAsync(true, TestContext.Current.CancellationToken);
+        Result<FollowSnapshot> result = await service.GetFollowSnapshotAsync(true, TestContext.Current.CancellationToken);
 
         result.IsSuccess.Should().BeTrue();
-        var snapshot = result.Value!;
+        FollowSnapshot snapshot = result.Value!;
         snapshot.Authors.Should().HaveCount(1);
         snapshot.Stories.Should().HaveCount(2);
         snapshot.Authors.Should().Contain(author => author.AuthorId == sharedAuthorId);
@@ -105,17 +107,17 @@ public class NotificationServiceTests
     [Fact]
     public async Task MarkNotificationReadAsync_WhenOwnMarkFails_FallsBackToDeviceMark()
     {
-        var notificationId = Ulid.NewUlid();
-        var client = Substitute.For<IFictionApiClient>();
+        Ulid notificationId = Ulid.NewUlid();
+        IFictionApiClient client = Substitute.For<IFictionApiClient>();
         client.MarkOwnNotificationReadAsync(Arg.Any<Ulid>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(_ => Task.FromException<LinkedOfMarkOwnNotificationReadResponse>(CreateApiException(404, "not found")));
+            .Returns(static _ => Task.FromException<LinkedOfMarkOwnNotificationReadResponse>(CreateApiException(404, "not found")));
 
         client.MarkDeviceNotificationReadAsync(Arg.Any<Ulid>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(new MarkDeviceNotificationReadResponse());
 
-        var service = CreateService(client);
+        NotificationService service = CreateService(client);
 
-        var result = await service.MarkNotificationReadAsync(notificationId, true, TestContext.Current.CancellationToken);
+        Result result = await service.MarkNotificationReadAsync(notificationId, true, TestContext.Current.CancellationToken);
 
         result.IsSuccess.Should().BeTrue();
         await client.Received(1).MarkOwnNotificationReadAsync(notificationId, null, Arg.Any<CancellationToken>());
@@ -123,10 +125,14 @@ public class NotificationServiceTests
     }
 
     private static NotificationService CreateService(IFictionApiClient client)
-        => new(client, () => Task.FromResult<string?>(DeviceId));
+    {
+        return new(client, static () => Task.FromResult<string?>(DeviceId));
+    }
+
 
     private static OwnNotificationItem CreateOwnNotification(Ulid id, DateTimeOffset deliveredAt, DateTimeOffset? readAt)
-        => new()
+    {
+        return new()
         {
             NotificationId = id,
             Kind = "story_published",
@@ -139,9 +145,12 @@ public class NotificationServiceTests
             AuthorId = Ulid.NewUlid(),
             AuthorName = "Author"
         };
+    }
+
 
     private static DeviceNotificationItem CreateDeviceNotification(Ulid id, DateTimeOffset deliveredAt, DateTimeOffset? readAt)
-        => new()
+    {
+        return new()
         {
             NotificationId = id,
             Kind = "story_published",
@@ -154,8 +163,11 @@ public class NotificationServiceTests
             AuthorId = Ulid.NewUlid(),
             AuthorName = "Author"
         };
+    }
+
 
     private static ApiException CreateApiException(int statusCode, string response)
-        => new("Request failed.", statusCode, response, new Dictionary<string, IEnumerable<string>>(), null!);
-
+    {
+        return new("Request failed.", statusCode, response, new Dictionary<string, IEnumerable<string>>(), null);
+    }
 }

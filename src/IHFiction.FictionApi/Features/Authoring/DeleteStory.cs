@@ -1,6 +1,8 @@
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
+using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Infrastructure;
@@ -36,24 +38,40 @@ internal sealed class DeleteStory(
         CancellationToken cancellationToken = default)
     {
         // Get the current author using the centralized authorization service
-        var authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
-        if (authorResult.IsFailure) return authorResult.DomainError;
+        Result<Author> authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
+        if (authorResult.IsFailure)
+        {
+            return authorResult.DomainError;
+        }
 
-        var author = authorResult.Value;
+
+        Author author = authorResult.Value;
 
         // Load the story with minimal data (only Owner for authorization)
-        var story = await entityLoader.LoadStoryMetadataOnlyAsync(id, includeDeleted: true, cancellationToken: cancellationToken);
+        Story? story = await entityLoader.LoadStoryMetadataOnlyAsync(id, includeDeleted: true, cancellationToken: cancellationToken);
 
         if (story is null)
+        {
+
             return Errors.StoryNotFound;
+        }
 
         // Check if already deleted
+
         if (story.DeletedAt.HasValue)
+        {
+
             return Errors.AlreadyDeleted;
+        }
 
         // Check authorization - only the owner can delete the story
+
         if (story.OwnerId != author.Id)
+        {
+
             return Errors.NotAuthorized;
+        }
+
 
         try
         {
@@ -76,13 +94,13 @@ internal sealed class DeleteStory(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapDelete("stories/{id:ulid}", async (
+            return builder.MapDelete("stories/{id:ulid}", static async (
                 [FromRoute] Ulid id,
                 DeleteStory useCase,
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
+                Result result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
 
                 return result.ToDeletedResult();
             })

@@ -1,11 +1,11 @@
 using System.Security.Claims;
 
-using Microsoft.EntityFrameworkCore;
-
 using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.SharedKernel.Infrastructure;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace IHFiction.FictionApi.Common;
 
@@ -36,7 +36,7 @@ internal sealed class AuthorizationService(FictionDbContext context, UserService
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var authorResult = await userService.GetAuthorAsync(claimsPrincipal, cancellationToken);
+        Result<Author> authorResult = await userService.GetAuthorAsync(claimsPrincipal, cancellationToken);
         return authorResult.IsFailure ? Errors.UserNotAuthor : authorResult.Value;
     }
 
@@ -52,27 +52,38 @@ internal sealed class AuthorizationService(FictionDbContext context, UserService
         CancellationToken cancellationToken = default)
     {
         // Get current author
-        var authorResult = await GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
-        if (authorResult.IsFailure) return authorResult.DomainError;
+        Result<Author> authorResult = await GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
+        if (authorResult.IsFailure)
+        {
+            return authorResult.DomainError;
+        }
 
-        var author = authorResult.Value;
+
+        Author author = authorResult.Value;
 
         IQueryable<Story> query = context.Stories;
 
         if (includeDeleted)
+        {
             query = query.IgnoreQueryFilters();
+        }
 
         // Load story with related data
+
         query = query
             .Include(s => s.Authors);
 
-        var story = await query.FirstOrDefaultAsync(s => s.Id == storyId, cancellationToken);
+        Story? story = await query.FirstOrDefaultAsync(s => s.Id == storyId, cancellationToken);
 
         if (story is null)
+        {
+
             return Errors.StoryNotFound;
+        }
 
         // Calculate permissions
-        var permissions = CalculateStoryPermissions(story, author);
+
+        StoryPermissions permissions = CalculateStoryPermissions(story, author);
 
         // Check if user has required access level
         return !permissions.HasAccess(requiredAccess)
@@ -80,6 +91,7 @@ internal sealed class AuthorizationService(FictionDbContext context, UserService
           {
               StoryAccessLevel.Delete or StoryAccessLevel.Publish => Errors.OwnerOnlyOperation,
               StoryAccessLevel.Edit => Errors.CollaboratorRequired,
+              StoryAccessLevel.Read => Errors.InsufficientPermissions,
               _ => Errors.InsufficientPermissions
           })
           : (Result<StoryAuthorizationResult>)new StoryAuthorizationResult(story, author, permissions);
@@ -97,27 +109,38 @@ internal sealed class AuthorizationService(FictionDbContext context, UserService
         CancellationToken cancellationToken = default)
     {
         // Get current author
-        var authorResult = await GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
-        if (authorResult.IsFailure) return authorResult.DomainError;
+        Result<Author> authorResult = await GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
+        if (authorResult.IsFailure)
+        {
+            return authorResult.DomainError;
+        }
 
-        var author = authorResult.Value;
+
+        Author author = authorResult.Value;
 
         IQueryable<Chapter> query = context.Chapters;
 
         if (includeDeleted)
+        {
             query = query.IgnoreQueryFilters();
+        }
 
         // Load chapter with related data
+
         query = query
             .Include(c => c.Authors);
 
-        var chapter = await query.FirstOrDefaultAsync(c => c.Id == chapterId, cancellationToken);
+        Chapter? chapter = await query.FirstOrDefaultAsync(c => c.Id == chapterId, cancellationToken);
 
         if (chapter is null)
+        {
+
             return Errors.ChapterNotFound;
+        }
 
         // Calculate permissions (chapters inherit story permissions)
-        var permissions = CalculateChapterPermissions(chapter, author);
+
+        StoryPermissions permissions = CalculateChapterPermissions(chapter, author);
 
         // Check if user has required access level
         return !permissions.HasAccess(requiredAccess)
@@ -125,6 +148,7 @@ internal sealed class AuthorizationService(FictionDbContext context, UserService
           {
               StoryAccessLevel.Delete => Errors.OwnerOnlyOperation,
               StoryAccessLevel.Edit => Errors.CollaboratorRequired,
+              StoryAccessLevel.Read or StoryAccessLevel.Publish => Errors.InsufficientPermissions,
               _ => Errors.InsufficientPermissions
           })
           : (Result<ChapterAuthorizationResult>)new ChapterAuthorizationResult(chapter, author, permissions);
@@ -132,21 +156,33 @@ internal sealed class AuthorizationService(FictionDbContext context, UserService
 
     public async Task<Result<BookAuthorizationResult>> AuthorizeBookAccessAsync(Ulid bookId, ClaimsPrincipal claimsPrincipal, StoryAccessLevel requiredAccess, bool includeDeleted = false, CancellationToken cancellationToken = default)
     {
-        var authorResult = await GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
+        Result<Author> authorResult = await GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
 
-        if (authorResult.IsFailure) return authorResult.DomainError;
+        if (authorResult.IsFailure)
+        {
+            return authorResult.DomainError;
+        }
 
-        var author = authorResult.Value;
+
+        Author author = authorResult.Value;
 
         IQueryable<Book> query = context.Books;
 
-        if (includeDeleted) query = context.Books.IgnoreQueryFilters();
+        if (includeDeleted)
+        {
+            query = context.Books.IgnoreQueryFilters();
+        }
+
 
         query = query.Include(b => b.Story);
 
-        var book = await query.FirstOrDefaultAsync(b => b.Id == bookId, cancellationToken);
+        Book? book = await query.FirstOrDefaultAsync(b => b.Id == bookId, cancellationToken);
 
-        if (book is null) return Errors.StoryNotFound;
+        if (book is null)
+        {
+            return Errors.StoryNotFound;
+        }
+
 
         var storyAccess = await context.Stories
             .Where(s => s.Id == book.StoryId)
@@ -157,11 +193,15 @@ internal sealed class AuthorizationService(FictionDbContext context, UserService
             })
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (storyAccess is null) return Errors.StoryNotFound;
+        if (storyAccess is null)
+        {
+            return Errors.StoryNotFound;
+        }
 
-        var hasStoryAccess = storyAccess.IsOwner || storyAccess.IsCollaborator;
 
-        var storyPermissions = new StoryPermissions(
+        bool hasStoryAccess = storyAccess.IsOwner || storyAccess.IsCollaborator;
+
+        StoryPermissions storyPermissions = new(
             IsOwner: storyAccess.IsOwner,
             IsCollaborator: storyAccess.IsCollaborator,
             CanRead: hasStoryAccess,
@@ -174,6 +214,7 @@ internal sealed class AuthorizationService(FictionDbContext context, UserService
           {
               StoryAccessLevel.Delete or StoryAccessLevel.Publish => Errors.OwnerOnlyOperation,
               StoryAccessLevel.Edit => Errors.CollaboratorRequired,
+              StoryAccessLevel.Read => Errors.InsufficientPermissions,
               _ => Errors.InsufficientPermissions
           })
           : new BookAuthorizationResult(book, author, storyPermissions);
@@ -184,8 +225,8 @@ internal sealed class AuthorizationService(FictionDbContext context, UserService
     /// </summary>
     private static StoryPermissions CalculateStoryPermissions(Story story, Author author)
     {
-        var isOwner = story.OwnerId == author.Id;
-        var isCollaborator = story.Authors.Any(a => a.Id == author.Id);
+        bool isOwner = story.OwnerId == author.Id;
+        bool isCollaborator = story.Authors.Any(a => a.Id == author.Id);
 
         return new StoryPermissions(
           IsOwner: isOwner,
@@ -202,8 +243,8 @@ internal sealed class AuthorizationService(FictionDbContext context, UserService
     /// </summary>
     private static StoryPermissions CalculateChapterPermissions(Chapter chapter, Author author)
     {
-        var isOwner = chapter.OwnerId == author.Id;
-        var isCollaborator = chapter.Authors.Any(a => a.Id == author.Id);
+        bool isOwner = chapter.OwnerId == author.Id;
+        bool isCollaborator = chapter.Authors.Any(a => a.Id == author.Id);
 
         return new StoryPermissions(
           IsOwner: isOwner,
@@ -240,14 +281,18 @@ internal record StoryPermissions(
   bool CanDelete,
   bool CanPublish)
 {
-    public bool HasAccess(StoryAccessLevel level) => level switch
+    public bool HasAccess(StoryAccessLevel level)
     {
-        StoryAccessLevel.Read => CanRead,
-        StoryAccessLevel.Edit => CanEdit,
-        StoryAccessLevel.Delete => CanDelete,
-        StoryAccessLevel.Publish => CanPublish,
-        _ => false
-    };
+        return level switch
+        {
+            StoryAccessLevel.Read => CanRead,
+            StoryAccessLevel.Edit => CanEdit,
+            StoryAccessLevel.Delete => CanDelete,
+            StoryAccessLevel.Publish => CanPublish,
+            _ => false
+        };
+    }
+
 }
 
 /// <summary>

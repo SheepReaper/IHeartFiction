@@ -1,7 +1,7 @@
+using IHFiction.Data.Notifications.Domain;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-
-using IHFiction.Data.Notifications.Domain;
 
 namespace IHFiction.Data.Notifications.Configurations;
 
@@ -11,27 +11,27 @@ internal sealed class UserAuthorFollowConfiguration : IEntityTypeConfiguration<U
     {
         builder.ToTable("user_author_follows");
 
-        builder.HasQueryFilter(follow =>
+        builder.HasQueryFilter(static follow =>
             follow.User.DeletedAt == null &&
             follow.Author.DeletedAt == null);
 
-        builder.Property(follow => follow.UserId)
+        builder.Property(static follow => follow.UserId)
             .HasColumnName("user_id");
 
-        builder.Property(follow => follow.AuthorId)
+        builder.Property(static follow => follow.AuthorId)
             .HasColumnName("author_id");
 
-        builder.HasIndex(follow => new { follow.UserId, follow.AuthorId })
+        builder.HasIndex(static follow => new { follow.UserId, follow.AuthorId })
             .IsUnique();
 
-        builder.HasOne(follow => follow.User)
+        builder.HasOne(static follow => follow.User)
             .WithMany()
-            .HasForeignKey(follow => follow.UserId)
+            .HasForeignKey(static follow => follow.UserId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasOne(follow => follow.Author)
+        builder.HasOne(static follow => follow.Author)
             .WithMany()
-            .HasForeignKey(follow => follow.AuthorId)
+            .HasForeignKey(static follow => follow.AuthorId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
@@ -42,27 +42,27 @@ internal sealed class UserStoryFollowConfiguration : IEntityTypeConfiguration<Us
     {
         builder.ToTable("user_story_follows");
 
-        builder.HasQueryFilter(follow =>
+        builder.HasQueryFilter(static follow =>
             follow.User.DeletedAt == null &&
             follow.Story.DeletedAt == null);
 
-        builder.Property(follow => follow.UserId)
+        builder.Property(static follow => follow.UserId)
             .HasColumnName("user_id");
 
-        builder.Property(follow => follow.StoryId)
+        builder.Property(static follow => follow.StoryId)
             .HasColumnName("story_id");
 
-        builder.HasIndex(follow => new { follow.UserId, follow.StoryId })
+        builder.HasIndex(static follow => new { follow.UserId, follow.StoryId })
             .IsUnique();
 
-        builder.HasOne(follow => follow.User)
+        builder.HasOne(static follow => follow.User)
             .WithMany()
-            .HasForeignKey(follow => follow.UserId)
+            .HasForeignKey(static follow => follow.UserId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasOne(follow => follow.Story)
+        builder.HasOne(static follow => follow.Story)
             .WithMany()
-            .HasForeignKey(follow => follow.StoryId)
+            .HasForeignKey(static follow => follow.StoryId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
@@ -73,22 +73,22 @@ internal sealed class DeviceAuthorFollowConfiguration : IEntityTypeConfiguration
     {
         builder.ToTable("device_author_follows");
 
-        builder.HasQueryFilter(follow =>
+        builder.HasQueryFilter(static follow =>
             follow.Author.DeletedAt == null);
 
-        builder.Property(follow => follow.DeviceId)
+        builder.Property(static follow => follow.DeviceId)
             .HasColumnName("device_id")
             .HasMaxLength(100);
 
-        builder.Property(follow => follow.AuthorId)
+        builder.Property(static follow => follow.AuthorId)
             .HasColumnName("author_id");
 
-        builder.HasIndex(follow => new { follow.DeviceId, follow.AuthorId })
+        builder.HasIndex(static follow => new { follow.DeviceId, follow.AuthorId })
             .IsUnique();
 
-        builder.HasOne(follow => follow.Author)
+        builder.HasOne(static follow => follow.Author)
             .WithMany()
-            .HasForeignKey(follow => follow.AuthorId)
+            .HasForeignKey(static follow => follow.AuthorId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
@@ -99,22 +99,22 @@ internal sealed class DeviceStoryFollowConfiguration : IEntityTypeConfiguration<
     {
         builder.ToTable("device_story_follows");
 
-        builder.HasQueryFilter(follow =>
+        builder.HasQueryFilter(static follow =>
             follow.Story.DeletedAt == null);
 
-        builder.Property(follow => follow.DeviceId)
+        builder.Property(static follow => follow.DeviceId)
             .HasColumnName("device_id")
             .HasMaxLength(100);
 
-        builder.Property(follow => follow.StoryId)
+        builder.Property(static follow => follow.StoryId)
             .HasColumnName("story_id");
 
-        builder.HasIndex(follow => new { follow.DeviceId, follow.StoryId })
+        builder.HasIndex(static follow => new { follow.DeviceId, follow.StoryId })
             .IsUnique();
 
-        builder.HasOne(follow => follow.Story)
+        builder.HasOne(static follow => follow.Story)
             .WithMany()
-            .HasForeignKey(follow => follow.StoryId)
+            .HasForeignKey(static follow => follow.StoryId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

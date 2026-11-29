@@ -33,7 +33,8 @@ public sealed class WorkBody : IUpdatedAt
 
     [ConcurrencyCheck]
     public DateTime UpdatedAt { get; set; }
-    
+
+
     [Timestamp]
     public long Version => UpdatedAt.ToBinary();
 }

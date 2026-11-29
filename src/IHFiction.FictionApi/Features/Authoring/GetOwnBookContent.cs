@@ -85,7 +85,7 @@ internal sealed class GetOwnBookContent(
         CancellationToken cancellationToken = default
     )
     {
-        var authorizationResult = await authorizationService.AuthorizeBookAccessAsync(
+        Result<AuthorizationService.BookAuthorizationResult> authorizationResult = await authorizationService.AuthorizeBookAccessAsync(
             id,
             claimsPrincipal,
             StoryAccessLevel.Edit,
@@ -94,30 +94,31 @@ internal sealed class GetOwnBookContent(
         if (authorizationResult.IsFailure)
         {
             // Keep endpoint error semantics stable while allowing resilient book access checks.
-            if (authorizationResult.DomainError == AuthorizationService.Errors.CollaboratorRequired
+            return authorizationResult.DomainError == AuthorizationService.Errors.CollaboratorRequired
                 || authorizationResult.DomainError == AuthorizationService.Errors.OwnerOnlyOperation
-                || authorizationResult.DomainError == AuthorizationService.Errors.InsufficientPermissions)
-            {
-                return CommonErrors.Book.NotAuthorized;
-            }
-
-            return authorizationResult.DomainError;
+                || authorizationResult.DomainError == AuthorizationService.Errors.InsufficientPermissions
+                ? (Result<GetOwnBookContentResponse>)CommonErrors.Book.NotAuthorized
+                : (Result<GetOwnBookContentResponse>)authorizationResult.DomainError;
         }
 
-        var book = await context.Books
+        Book? book = await context.Books
             .Include(b => b.Story)
             .Include(b => b.Chapters)
             .AsNoTracking()
             .FirstOrDefaultAsync(b => b.Id == id, cancellationToken);
 
-        if (book is null) return CommonErrors.Book.NotFound;
+        if (book is null)
+        {
+            return CommonErrors.Book.NotFound;
+        }
 
         // Materialize chapters and join in-memory to avoid EF Core translation issues
-        var chapters = book.Chapters.ToList();
-        var workBodyIds = chapters.Select(c => c.WorkBodyId).ToList();
-        var cursor = workBodies.Find(wb => workBodyIds.Contains(wb.Id)).ToEnumerable(cancellationToken);
 
-        var chapterBodies = chapters.Join(cursor, c => c.WorkBodyId, wb => wb.Id, (c, wb) => new BookContentChapterItem(
+        List<Chapter> chapters = [.. book.Chapters];
+        List<ObjectId> workBodyIds = [.. chapters.Select(c => c.WorkBodyId)];
+        IEnumerable<WorkBody> cursor = workBodies.Find(wb => workBodyIds.Contains(wb.Id)).ToEnumerable(cancellationToken);
+
+        IEnumerable<BookContentChapterItem> chapterBodies = chapters.Join(cursor, c => c.WorkBodyId, wb => wb.Id, (c, wb) => new BookContentChapterItem(
             c.Id,
             c.Title,
             c.Order,
@@ -130,7 +131,7 @@ internal sealed class GetOwnBookContent(
             wb.UpdatedAt
         ));
 
-        var story = book.Story;
+        Story story = book.Story;
 
         return new GetOwnBookContentResponse(
             book.Id,
@@ -152,7 +153,7 @@ internal sealed class GetOwnBookContent(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapGet("me/books/{id:ulid}/content", async (
+            return builder.MapGet("me/books/{id:ulid}/content", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] GetOwnBookContentQuery query,
                 GetOwnBookContent useCase,
@@ -160,7 +161,7 @@ internal sealed class GetOwnBookContent(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
+                Result<GetOwnBookContentResponse> result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetOwnBookContent.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])

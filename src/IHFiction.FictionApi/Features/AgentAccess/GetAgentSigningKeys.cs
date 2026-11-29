@@ -12,7 +12,7 @@ internal static class GetAgentSigningKeys
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapGet(JwksPattern, (AgentTokenService tokens) => Results.Json(tokens.CreateJwksDocument()))
+            return builder.MapGet(JwksPattern, static (AgentTokenService tokens) => Results.Json(tokens.CreateJwksDocument()))
                 .ExcludeFromDescription();
         }
     }

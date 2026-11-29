@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.OpenApi;
 
 using MongoDB.Bson;
@@ -17,20 +18,22 @@ namespace IHFiction.FictionApi.Extensions;
 
 internal static class OpenApiExtensions
 {
-    private static Func<OpenApiDocument, OpenApiDocumentTransformerContext, CancellationToken, Task> CreatePrimaryDocumentTransformer(string? oidcScheme) => async (document, context, cancellationToken) =>
+    private static Func<OpenApiDocument, OpenApiDocumentTransformerContext, CancellationToken, Task> CreatePrimaryDocumentTransformer(string? oidcScheme)
     {
-        var options = context.ApplicationServices
+        return async (document, context, cancellationToken) =>
+    {
+        OpenIdConnectOptions options = context.ApplicationServices
             .GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>()
             .Get(oidcScheme);
 
         document.Security ??= [];
 
         // Skip OAuth2 configuration when running under API description server during build
-        var isApiDescriptionServer = Environment.CommandLine.Contains("GetDocument.Insider", StringComparison.OrdinalIgnoreCase);
+        bool isApiDescriptionServer = Environment.CommandLine.Contains("GetDocument.Insider", StringComparison.OrdinalIgnoreCase);
 
         if (!isApiDescriptionServer && options.ConfigurationManager is not null)
         {
-            var oidcConfig = await options.ConfigurationManager.GetConfigurationAsync(cancellationToken);
+            OpenIdConnectConfiguration oidcConfig = await options.ConfigurationManager.GetConfigurationAsync(cancellationToken);
 
             document.AddComponent("OAuth2", new OpenApiSecurityScheme()
             {
@@ -109,37 +112,40 @@ internal static class OpenApiExtensions
 
         if (document.Paths is { Count: > 0 } paths)
         {
-            static bool HasAnonymousGet(IOpenApiPathItem item) =>
-                item.Operations is not null
-                && item.Operations.TryGetValue(HttpMethod.Get, out var getOp)
-                && getOp.Security is { Count: 0 };
-
-            static int GetMethodPriority(HttpMethod method) => method.Method switch
+            static bool HasAnonymousGet(IOpenApiPathItem item)
             {
-                "GET" => 0,
-                "POST" => 1,
-                "PUT" => 2,
-                "PATCH" => 3,
-                "DELETE" => 4,
-                _ => 5
-            };
+                return item.Operations is not null
+                && item.Operations.TryGetValue(HttpMethod.Get, out OpenApiOperation? getOp)
+                && getOp.Security is { Count: 0 };
+            }
 
-            var orderedPaths = paths
+            static int GetMethodPriority(HttpMethod method)
+            {
+                return method.Method switch
+                {
+                    "GET" => 0,
+                    "POST" => 1,
+                    "PUT" => 2,
+                    "PATCH" => 3,
+                    "DELETE" => 4,
+                    _ => 5
+                };
+            }
+
+
+            List<KeyValuePair<string, IOpenApiPathItem>> orderedPaths = [.. paths
                 .OrderBy(kvp => HasAnonymousGet(kvp.Value) ? 0 : 1)
                 .ThenBy(kvp => kvp.Key.Count(ch => ch == '/'))
-                .ThenBy(kvp => kvp.Key, StringComparer.Ordinal)
-                .ToList();
+                .ThenBy(kvp => kvp.Key, StringComparer.Ordinal)];
 
             paths.Clear();
-            foreach (var (pathKey, pathItem) in orderedPaths)
+            foreach ((string? pathKey, IOpenApiPathItem? pathItem) in orderedPaths)
             {
                 if (pathItem is OpenApiPathItem concreteItem && concreteItem.Operations is { Count: > 1 } ops)
                 {
-                    var orderedOps = ops
-                        .OrderBy(op => GetMethodPriority(op.Key))
-                        .ToList();
+                    List<KeyValuePair<HttpMethod, OpenApiOperation>> orderedOps = [.. ops.OrderBy(op => GetMethodPriority(op.Key))];
                     ops.Clear();
-                    foreach (var (method, operation) in orderedOps)
+                    foreach ((HttpMethod? method, OpenApiOperation? operation) in orderedOps)
                     {
                         ops[method] = operation;
                     }
@@ -151,7 +157,7 @@ internal static class OpenApiExtensions
 
         if (document.Tags is { } tags)
         {
-            foreach (var tag in tags)
+            foreach (OpenApiTag tag in tags)
             {
                 tag.Description = ApiTags.GetDescription(tag.Name) ?? tag.Description;
             }
@@ -162,12 +168,14 @@ internal static class OpenApiExtensions
                 .ToHashSet();
         }
     };
+    }
+
 
     private static async Task SchemaTransformer(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken ct)
     {
-        var dt = context.JsonPropertyInfo?.PropertyType ?? context.ParameterDescription?.Type ?? context.JsonTypeInfo.Type;
-        var ut = Nullable.GetUnderlyingType(dt) ?? dt;
-        var isNullable = Nullable.GetUnderlyingType(dt) is not null || schema.Type.HasValue && schema.Type.Value.HasFlag(JsonSchemaType.Null);
+        Type dt = context.JsonPropertyInfo?.PropertyType ?? context.ParameterDescription?.Type ?? context.JsonTypeInfo.Type;
+        Type ut = Nullable.GetUnderlyingType(dt) ?? dt;
+        bool isNullable = Nullable.GetUnderlyingType(dt) is not null || (schema.Type.HasValue && schema.Type.Value.HasFlag(JsonSchemaType.Null));
 
         if (ut == typeof(Ulid))
         {
@@ -191,8 +199,11 @@ internal static class OpenApiExtensions
         {
             void Desc(string name, string text)
             {
-                if (schema.Properties?.TryGetValue(name, out var prop) ?? false)
+                if (schema.Properties?.TryGetValue(name, out IOpenApiSchema? prop) ?? false)
+                {
                     prop.Description ??= text;
+                }
+
             }
 
             Desc("type", "A URI reference [RFC3986] that identifies the problem type.");
@@ -213,15 +224,19 @@ internal static class OpenApiExtensions
             schema.Description ??= "An extension of the Standard RFC 7807/9457 problem details payload to include validation errors.";
         }
 
-        static bool IsSeq(Type x) => x.IsGenericType
+        static bool IsSeq(Type x)
+        {
+            return x.IsGenericType
             && (x.GetGenericTypeDefinition() == typeof(IQueryable<>)
                 || x.GetGenericTypeDefinition() == typeof(IEnumerable<>));
+        }
+
 
         if (IsSeq(ut) && schema is OpenApiSchema arr && arr.Items is null)
         {
-            var itemType = ut.GetGenericArguments()[0];
+            Type itemType = ut.GetGenericArguments()[0];
 
-            var item = await context.GetOrCreateSchemaAsync(itemType, null, ct);
+            OpenApiSchema item = await context.GetOrCreateSchemaAsync(itemType, null, ct);
 
             arr.Items = item is { DynamicRef: not null } r
                 ? new OpenApiSchema { DynamicRef = r.DynamicRef }
@@ -230,10 +245,10 @@ internal static class OpenApiExtensions
 
         if (ut.IsGenericType && ut.GetGenericTypeDefinition() == typeof(Linked<>))
         {
-            var innerType = ut.GetGenericArguments()[0];
-            var inner = await context.GetOrCreateSchemaAsync(innerType, null, ct);
-            var links = await context.GetOrCreateSchemaAsync(typeof(IEnumerable<LinkItem>), null, ct);
-            var linksName = context.JsonTypeInfo.Options.PropertyNamingPolicy?.ConvertName(nameof(ILinks.Links)) ?? nameof(ILinks.Links);
+            Type innerType = ut.GetGenericArguments()[0];
+            OpenApiSchema inner = await context.GetOrCreateSchemaAsync(innerType, null, ct);
+            OpenApiSchema links = await context.GetOrCreateSchemaAsync(typeof(IEnumerable<LinkItem>), null, ct);
+            string linksName = context.JsonTypeInfo.Options.PropertyNamingPolicy?.ConvertName(nameof(ILinks.Links)) ?? nameof(ILinks.Links);
 
             schema.Type = JsonSchemaType.Object;
             schema.Properties?.Clear();
@@ -247,7 +262,7 @@ internal static class OpenApiExtensions
             // This flattens the schema for NSwag to handle it correctly.
             if (inner.Properties != null)
             {
-                foreach (var property in inner.Properties)
+                foreach (KeyValuePair<string, IOpenApiSchema> property in inner.Properties)
                 {
                     schema.Properties?.Add(property);
                 }
@@ -255,7 +270,7 @@ internal static class OpenApiExtensions
 
             if (inner.Required != null)
             {
-                foreach (var required in inner.Required)
+                foreach (string required in inner.Required)
                 {
                     schema.Required?.Add(required);
                 }
@@ -265,8 +280,10 @@ internal static class OpenApiExtensions
 
     private static Task OperationTransformer(OpenApiOperation op, OpenApiOperationTransformerContext context, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
+
         if (!context.Description.ActionDescriptor.EndpointMetadata.OfType<DisableRateLimitingAttribute>().Any()
-            && op.Responses?.TryGetValue("429", out var response) == true
+            && op.Responses?.TryGetValue("429", out IOpenApiResponse? response) == true
             && response is OpenApiResponse rateLimitResponse)
         {
             rateLimitResponse.Headers ??= new Dictionary<string, IOpenApiHeader>();
@@ -280,16 +297,20 @@ internal static class OpenApiExtensions
             });
         }
 
-        var allowAnonymous = context.Description.ActionDescriptor.EndpointMetadata
+        bool allowAnonymous = context.Description.ActionDescriptor.EndpointMetadata
             .OfType<IAllowAnonymous>()
             .Any();
 
-        if (allowAnonymous) op.Security = [];
+        if (allowAnonymous)
+        {
+            op.Security = [];
+        }
 
-        var parameters = op.Parameters ?? [];
-        var isPublishedStories = op.OperationId == ListPublishedStories.EndpointName;
 
-        for (var i = 0; i < parameters.Count; i++)
+        IList<IOpenApiParameter> parameters = op.Parameters ?? [];
+        bool isPublishedStories = op.OperationId == ListPublishedStories.EndpointName;
+
+        for (int i = 0; i < parameters.Count; i++)
         {
             if (parameters[i].Name?.Equals("fields", StringComparison.OrdinalIgnoreCase) ?? false)
             {
@@ -334,57 +355,66 @@ internal static class OpenApiExtensions
         return Task.CompletedTask;
     }
 
-    public static IServiceCollection AddOpenApiWithAuth(this IServiceCollection services, string? oidcScheme = null)
+    extension(IServiceCollection services)
     {
-        services.AddOpenApi(options =>
+        public IServiceCollection AddOpenApiWithAuth(string? oidcScheme = null)
         {
-            // Preserve the published document version for generated clients.
-            options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_1;
-            options
-                .AddDocumentTransformer(CreatePrimaryDocumentTransformer(oidcScheme))
-                .AddSchemaTransformer(SchemaTransformer)
-                .AddOperationTransformer(OperationTransformer);
-        });
+            services.AddOpenApi(options =>
+            {
+                // Preserve the published document version for generated clients.
+                options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_1;
+                options
+                    .AddDocumentTransformer(CreatePrimaryDocumentTransformer(oidcScheme))
+                    .AddSchemaTransformer(SchemaTransformer)
+                    .AddOperationTransformer(OperationTransformer);
+            });
 
-        // Skip cloudflare OpenAPI document when running under API description server
-        var isApiDescriptionServer = Environment.CommandLine.Contains("GetDocument.Insider", StringComparison.OrdinalIgnoreCase);
+            // Skip cloudflare OpenAPI document when running under API description server
+            bool isApiDescriptionServer = Environment.CommandLine.Contains("GetDocument.Insider", StringComparison.OrdinalIgnoreCase);
 
-        return isApiDescriptionServer
-            ? services
-            : services.AddOpenApi("cloudflare", options =>
-        {
-            options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_0;
+            return isApiDescriptionServer
+                ? services
+                : services.AddOpenApi("cloudflare", options =>
+            {
+                options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_0;
 
-            options
-                .AddDocumentTransformer(CreatePrimaryDocumentTransformer(oidcScheme))
-                .AddDocumentTransformer((doc, ctx, ct) =>
-                {
-                    var baseUrl = ctx.ApplicationServices
-                        .GetRequiredService<IOptions<BaseUrlOptions>>()
-                        .Value.BaseUrl!;
+                options
+                    .AddDocumentTransformer(CreatePrimaryDocumentTransformer(oidcScheme))
+                    .AddDocumentTransformer((doc, ctx, ct) =>
+                    {
+                        Uri baseUrl = ctx.ApplicationServices
+                            .GetRequiredService<IOptions<BaseUrlOptions>>()
+                            .Value.BaseUrl!;
 
-                    doc.Servers = [new() { Url = baseUrl.ToString().TrimEnd('/') }];
+                        doc.Servers = [new() { Url = baseUrl.ToString().TrimEnd('/') }];
 
-                    return Task.CompletedTask;
-                })
-                .AddSchemaTransformer(SchemaTransformer)
-                .AddOperationTransformer(OperationTransformer);
-        });
+                        return Task.CompletedTask;
+                    })
+                    .AddSchemaTransformer(SchemaTransformer)
+                    .AddOperationTransformer(OperationTransformer);
+            });
+        }
     }
 
-    public static OpenApiParameter With(this IOpenApiParameter parameter, string? description = null, string? example = null) => new()
+    extension(IOpenApiParameter parameter)
     {
-        Name = parameter.Name,
-        AllowReserved = parameter.AllowReserved,
-        Content = parameter.Content,
-        Deprecated = parameter.Deprecated,
-        Examples = parameter.Examples,
-        Extensions = parameter.Extensions,
-        In = parameter.In,
-        Required = parameter.Required,
-        Schema = parameter.Schema,
-        Style = parameter.Style,
-        Description = description,
-        Example = example,
-    };
+        public OpenApiParameter With(string? description = null, string? example = null)
+        {
+            return new()
+            {
+                Name = parameter.Name,
+                AllowReserved = parameter.AllowReserved,
+                Content = parameter.Content,
+                Deprecated = parameter.Deprecated,
+                Examples = parameter.Examples,
+                Extensions = parameter.Extensions,
+                In = parameter.In,
+                Required = parameter.Required,
+                Schema = parameter.Schema,
+                Style = parameter.Style,
+                Description = description,
+                Example = example,
+            };
+        }
+    }
 }

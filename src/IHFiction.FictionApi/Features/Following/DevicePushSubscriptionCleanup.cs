@@ -1,4 +1,5 @@
 using IHFiction.Data.Contexts;
+using IHFiction.Data.Notifications.Domain;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -11,7 +12,7 @@ internal static class DevicePushSubscriptionCleanup
         string deviceId,
         CancellationToken cancellationToken = default)
     {
-        var hasAuthorFollows = await context.DeviceAuthorFollows
+        bool hasAuthorFollows = await context.DeviceAuthorFollows
             .AnyAsync(follow => follow.DeviceId == deviceId, cancellationToken);
 
         if (hasAuthorFollows)
@@ -19,7 +20,7 @@ internal static class DevicePushSubscriptionCleanup
             return;
         }
 
-        var hasStoryFollows = await context.DeviceStoryFollows
+        bool hasStoryFollows = await context.DeviceStoryFollows
             .AnyAsync(follow => follow.DeviceId == deviceId, cancellationToken);
 
         if (hasStoryFollows)
@@ -27,7 +28,7 @@ internal static class DevicePushSubscriptionCleanup
             return;
         }
 
-        var subscriptions = await context.DevicePushSubscriptions
+        List<DevicePushSubscription> subscriptions = await context.DevicePushSubscriptions
             .Where(subscription => subscription.DeviceId == deviceId)
             .ToListAsync(cancellationToken);
 

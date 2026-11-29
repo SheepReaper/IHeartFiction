@@ -14,26 +14,28 @@ internal static class ApiCatalogExtensions
     private const string DefaultPattern = "/.well-known/api-catalog";
     private const string LinksetContentType = $"{LinksetMediaTypeName}; profile=\"https://www.rfc-editor.org/info/rfc9727\"";
 
-    public static RouteHandlerBuilder MapApiCatalog(this IEndpointRouteBuilder builder, string pattern = DefaultPattern)
+    extension(IEndpointRouteBuilder builder)
     {
-        builder
-            .MapMethods(pattern, [HttpMethods.Head], (HttpContext context, IOptions<BaseUrlOptions> options) =>
-            {
-                var catalog = new Uri(options.Value.BaseUrl!, pattern);
+        public RouteHandlerBuilder MapApiCatalog(string pattern = DefaultPattern)
+        {
+            builder
+                .MapMethods(pattern, [HttpMethods.Head], (HttpContext context, IOptions<BaseUrlOptions> options) =>
+                {
+                    Uri catalog = new(options.Value.BaseUrl!, pattern);
 
-                context.Response.Headers.Link = $"<{catalog}>; rel=\"api-catalog\"; type=\"{LinksetMediaTypeName}\"";
+                    context.Response.Headers.Link = $"<{catalog}>; rel=\"api-catalog\"; type=\"{LinksetMediaTypeName}\"";
 
-                return Results.Ok();
-            })
-            .ExcludeFromDescription();
+                    return Results.Ok();
+                })
+                .ExcludeFromDescription();
 
-        return builder
-            .MapGet(pattern, (IOptions<BaseUrlOptions> options) =>
-            {
-                var origin = options.Value.BaseUrl!.ToString().TrimEnd('/');
+            return builder
+                .MapGet(pattern, (IOptions<BaseUrlOptions> options) =>
+                {
+                    string origin = options.Value.BaseUrl!.ToString().TrimEnd('/');
 
-                LinksetDocument catalog = new([
-                    new(
+                    LinksetDocument catalog = new([
+                        new(
                         Anchor: $"{origin}/",
                         ServiceDescription: [
                             new(
@@ -48,10 +50,12 @@ internal static class ApiCatalogExtensions
                             )
                         ]
                     )
-                ]);
+                    ]);
 
-                return Results.Json(catalog, contentType: LinksetContentType);
-            })
-            .ExcludeFromDescription();
+                    return Results.Json(catalog, contentType: LinksetContentType);
+                })
+                .ExcludeFromDescription();
+        }
     }
+
 }

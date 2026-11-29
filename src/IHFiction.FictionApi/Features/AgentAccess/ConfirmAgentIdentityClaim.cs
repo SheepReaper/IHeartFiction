@@ -1,6 +1,6 @@
-using IHFiction.FictionApi.Common;
 using System.Security.Claims;
 
+using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Infrastructure;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -19,9 +19,9 @@ internal static class ConfirmAgentIdentityClaim
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            var routes = CreateEndpointGroup(builder);
+            RouteGroupBuilder routes = CreateEndpointGroup(builder);
 
-            return routes.MapPost("/agent/identity/claim/confirm", async (
+            return routes.MapPost("/agent/identity/claim/confirm", static async (
                 ConfirmClaimRequest request,
                 ClaimsPrincipal principal,
                 AgentRegistrationService registrations,

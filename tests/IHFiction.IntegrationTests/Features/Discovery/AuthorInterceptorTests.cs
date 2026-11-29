@@ -25,8 +25,9 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
     public async Task SaveChanges_AutomaticallyUpdatesTimestamp_OnCreate()
     {
         // Arrange
-        var beforeSave = DateTime.UtcNow;
-        var author = new Author
+        DateTime beforeSave = DateTime.UtcNow;
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Interceptor Test Author",
@@ -37,14 +38,14 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
         // Act
         _dbContext.Authors.Add(author);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var afterSave = DateTime.UtcNow;
+        DateTime afterSave = DateTime.UtcNow;
 
         // Assert
         author.UpdatedAt.Should().BeOnOrAfter(beforeSave);
         author.UpdatedAt.Should().BeOnOrBefore(afterSave);
 
         // Verify the timestamp was actually saved to PostgreSQL
-        var savedAuthor = await _dbContext.Authors
+        Author savedAuthor = await _dbContext.Authors
             .AsNoTracking()
             .FirstAsync(a => a.Id == author.Id, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -55,7 +56,8 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
     public async Task SaveChanges_AutomaticallyUpdatesTimestamp_OnUpdate()
     {
         // Arrange
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Update Test Author",
@@ -65,7 +67,7 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
         _dbContext.Authors.Add(author);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var originalUpdatedAt = author.UpdatedAt;
+        DateTime originalUpdatedAt = author.UpdatedAt;
 
         // Wait a small amount to ensure timestamp difference
         await Task.Delay(10, TestContext.Current.CancellationToken);
@@ -74,9 +76,9 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
         author.Name = "Updated Name";
         author.Profile.Bio = "Updated bio";
 
-        var beforeUpdate = DateTime.UtcNow;
+        DateTime beforeUpdate = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var afterUpdate = DateTime.UtcNow;
+        DateTime afterUpdate = DateTime.UtcNow;
 
         // Assert
         author.UpdatedAt.Should().BeAfter(originalUpdatedAt);
@@ -84,7 +86,7 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
         author.UpdatedAt.Should().BeOnOrBefore(afterUpdate);
 
         // Verify the updated timestamp was saved to PostgreSQL
-        var updatedAuthor = await _dbContext.Authors
+        Author updatedAuthor = await _dbContext.Authors
             .AsNoTracking()
             .FirstAsync(a => a.Id == author.Id, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -97,7 +99,8 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
     public async Task SaveChanges_DoesNotUpdateTimestamp_OnUnchangedEntity()
     {
         // Arrange
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Unchanged Test Author",
@@ -107,7 +110,7 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
         _dbContext.Authors.Add(author);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var originalUpdatedAt = author.UpdatedAt;
+        DateTime originalUpdatedAt = author.UpdatedAt;
 
         // Act - Save without making changes
         await Task.Delay(10, TestContext.Current.CancellationToken); // Ensure time difference would be detectable
@@ -117,7 +120,7 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
         author.UpdatedAt.Should().Be(originalUpdatedAt);
 
         // Verify no database update occurred
-        var unchangedAuthor = await _dbContext.Authors
+        Author unchangedAuthor = await _dbContext.Authors
             .AsNoTracking()
             .FirstAsync(a => a.Id == author.Id, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -129,8 +132,8 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
     public async Task SaveChanges_HandlesMultipleEntities_WithCorrectTimestamps()
     {
         // Arrange
-        var authors = new[]
-        {
+        Author[] authors =
+        [
             new Author
             {
                 UserId = Guid.NewGuid(),
@@ -149,25 +152,25 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
                 Name = "Batch Author 3",
                 Profile = new Profile { Bio = "Batch bio 3" }
             }
-        };
+        ];
 
         // Act
-        var beforeSave = DateTime.UtcNow;
+        DateTime beforeSave = DateTime.UtcNow;
         _dbContext.Authors.AddRange(authors);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var afterSave = DateTime.UtcNow;
+        DateTime afterSave = DateTime.UtcNow;
 
         // Assert
-        foreach (var author in authors)
+        foreach (Author? author in authors)
         {
             author.UpdatedAt.Should().BeOnOrAfter(beforeSave);
             author.UpdatedAt.Should().BeOnOrBefore(afterSave);
         }
 
         // Verify all timestamps are very close (within same transaction)
-        var timestamps = authors.Select(a => a.UpdatedAt).ToArray();
-        var maxTimestamp = timestamps.Max();
-        var minTimestamp = timestamps.Min();
+        DateTime[] timestamps = [.. authors.Select(static a => a.UpdatedAt)];
+        DateTime maxTimestamp = timestamps.Max();
+        DateTime minTimestamp = timestamps.Min();
 
         (maxTimestamp - minTimestamp).Should().BeLessThan(TimeSpan.FromSeconds(1));
     }
@@ -176,7 +179,8 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
     public async Task SaveChanges_InterceptorWorksWithSequentialUpdates()
     {
         // Arrange
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Sequential Test Author",
@@ -185,27 +189,27 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
 
         _dbContext.Authors.Add(author);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var originalTimestamp = author.UpdatedAt;
+        DateTime originalTimestamp = author.UpdatedAt;
 
         // Act - Perform sequential updates to test interceptor behavior
         await Task.Delay(10, TestContext.Current.CancellationToken); // Ensure timestamp difference
 
         author.Profile.Bio = "Updated bio 1";
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var firstUpdateTimestamp = author.UpdatedAt;
+        DateTime firstUpdateTimestamp = author.UpdatedAt;
 
         await Task.Delay(10, TestContext.Current.CancellationToken); // Ensure timestamp difference
 
         author.Profile.Bio = "Updated bio 2";
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var secondUpdateTimestamp = author.UpdatedAt;
+        DateTime secondUpdateTimestamp = author.UpdatedAt;
 
         // Assert - PostgreSQL timestamp precision means updates might have same timestamp
         firstUpdateTimestamp.Should().BeOnOrAfter(originalTimestamp);
         secondUpdateTimestamp.Should().BeOnOrAfter(firstUpdateTimestamp);
 
         // Verify final state
-        var finalAuthor = await _dbContext.Authors
+        Author finalAuthor = await _dbContext.Authors
             .AsNoTracking()
             .FirstAsync(a => a.Id == author.Id, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -217,7 +221,8 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
     public async Task SaveChanges_InterceptorWorksWithComplexEntityGraphs()
     {
         // Arrange
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Complex Graph Author",
@@ -225,17 +230,17 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
         };
 
         // Act - Test without Works since TestWork discriminator isn't configured
-        var beforeSave = DateTime.UtcNow;
+        DateTime beforeSave = DateTime.UtcNow;
         _dbContext.Authors.Add(author);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var afterSave = DateTime.UtcNow;
+        DateTime afterSave = DateTime.UtcNow;
 
         // Assert
         author.UpdatedAt.Should().BeOnOrAfter(beforeSave);
         author.UpdatedAt.Should().BeOnOrBefore(afterSave);
 
         // Verify the author was saved correctly
-        var savedAuthor = await _dbContext.Authors
+        Author savedAuthor = await _dbContext.Authors
             .AsNoTracking()
             .FirstAsync(a => a.Id == author.Id, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -246,10 +251,11 @@ public class AuthorInterceptorTests : BaseIntegrationTest, IConfigureServices<Au
     public async Task SaveChanges_InterceptorPreservesOtherProperties()
     {
         // Arrange
-        var specificUserId = Guid.NewGuid();
-        var specificDeletedAt = DateTime.UtcNow.AddDays(-1);
+        Guid specificUserId = Guid.NewGuid();
+        DateTime specificDeletedAt = DateTime.UtcNow.AddDays(-1);
 
-        var author = new Author
+        Author author = new()
+
         {
             UserId = specificUserId,
             Name = "Property Preservation Test",

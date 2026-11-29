@@ -17,7 +17,11 @@ public abstract class CancellableComponent : ComponentBase, IAsyncDisposable, ID
 
     public async ValueTask DisposeAsync()
     {
-        if (Interlocked.CompareExchange(ref _disposed, 1, 0) != 0) return;
+        if (Interlocked.CompareExchange(ref _disposed, 1, 0) != 0)
+        {
+            return;
+        }
+
 
         await DisposeAsyncCore().ConfigureAwait(false);
 
@@ -32,7 +36,11 @@ public abstract class CancellableComponent : ComponentBase, IAsyncDisposable, ID
 
     protected virtual void Dispose(bool disposing)
     {
-        if (Interlocked.CompareExchange(ref _disposed, 1, 0) != 0) return;
+        if (Interlocked.CompareExchange(ref _disposed, 1, 0) != 0)
+        {
+            return;
+        }
+
 
         if (disposing)
         {

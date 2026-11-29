@@ -13,11 +13,9 @@ public abstract class Work : DomainUlidEntityWithTimestamp, ISoftDeletable
     public bool IsPublished => PublishedAt.HasValue;
     public int ReadCount { get; set; }
 
-    private ICollection<Author>? _authors;
-    public ICollection<Author> Authors => _authors ??= [];
+    public ICollection<Author> Authors { get; } = [];
 
-    private ICollection<Tag>? _tags;
-    public ICollection<Tag> Tags => _tags ??= [];
+    public ICollection<Tag> Tags { get; } = [];
 
     public Ulid OwnerId { get; set; }
     public Author Owner { get; set; } = default!;

@@ -80,37 +80,53 @@ internal sealed class GetPublishedChapterContent(
         CancellationToken cancellationToken = default)
     {
         // Load the chapter with its story
-        var chapter = await context.Chapters
+        Chapter? chapter = await context.Chapters
             .Include(c => c.Story)
             .Include(c => c.Book)
             .AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
         if (chapter is null)
-            return Errors.ChapterNotFound;
+        {
 
-        var bookStory = chapter.Book is not null ? await context.Books
+            return Errors.ChapterNotFound;
+        }
+
+
+        Book? bookStory = chapter.Book is not null ? await context.Books
             .Include(b => b.Story)
             .AsNoTracking()
             .FirstOrDefaultAsync(b => b.Id == chapter.BookId, cancellationToken) : null;
 
         if (chapter.Story is null && bookStory is null)
+        {
+
             return Errors.StoryNotFound;
+        }
 
         // Only allow access to published chapters from published stories
+
         if (!((chapter.Story?.IsPublished ?? false) || (bookStory?.Story?.IsPublished ?? false)))
+        {
+
             return Errors.StoryNotPublished;
+        }
+
 
         if (chapter.PublishedAt is null)
+        {
+
             return Errors.ChapterNotPublished;
+        }
 
         // Get the content from MongoDB
-        var cursor = await workBodies
+
+        IAsyncCursor<WorkBody> cursor = await workBodies
             .FindAsync(wb => wb.Id == chapter.WorkBodyId, cancellationToken: cancellationToken);
 
-        var workBody = await cursor.FirstOrDefaultAsync(cancellationToken);
+        WorkBody? workBody = await cursor.FirstOrDefaultAsync(cancellationToken);
 
-        var story = chapter.Story ?? bookStory!.Story;
+        Story story = chapter.Story ?? bookStory!.Story;
 
         return workBody is null
             ? Errors.ContentNotFound
@@ -134,7 +150,7 @@ internal sealed class GetPublishedChapterContent(
         Ulid? bookId,
         CancellationToken cancellationToken = default)
     {
-        var orderedChapterIds = bookId is not null
+        List<Ulid> orderedChapterIds = bookId is not null
             ? await context.Chapters
                 .AsNoTracking()
                 .Where(c => c.BookId == bookId && c.PublishedAt != null)
@@ -150,7 +166,7 @@ internal sealed class GetPublishedChapterContent(
                 .Select(c => c.Id)
                 .ToListAsync(cancellationToken);
 
-        var index = orderedChapterIds.IndexOf(chapterId);
+        int index = orderedChapterIds.IndexOf(chapterId);
         if (index < 0)
         {
             return (null, null);
@@ -169,13 +185,14 @@ internal sealed class GetPublishedChapterContent(
         Ulid? previousChapterId,
         Ulid? nextChapterId)
     {
-        var storyId = chapterContent.StoryId.ToString();
-        var links = new List<LinkItem>
-        {
+        string storyId = chapterContent.StoryId.ToString();
+        List<LinkItem> links =
+
+        [
             linker.Create<GetPublishedChapterContent>("self", HttpMethods.Get, [new("id", chapterContent.ChapterId.ToString())]),
             linker.Create<GetPublishedStory>("story", HttpMethods.Get, [new("id", storyId)]),
             linker.Create<ListPublishedStoryChapters>("chapters", HttpMethods.Get, [new("id", storyId)])
-        };
+        ];
 
         if (previousChapterId is { } prevId)
         {
@@ -203,13 +220,13 @@ internal sealed class GetPublishedChapterContent(
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, cancellationToken);
+                Result<GetPublishedChapterContentResponse> result = await useCase.HandleAsync(id, cancellationToken);
                 if (result.IsFailure)
                 {
                     return result.DomainError.ToProblemDetailsResult();
                 }
 
-                var (previousId, nextId) = await useCase.GetAdjacentChapterIdsAsync(
+                (Ulid? previousId, Ulid? nextId) = await useCase.GetAdjacentChapterIdsAsync(
                     result.Value.ChapterId,
                     result.Value.StoryId,
                     result.Value.BookId,

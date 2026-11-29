@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
@@ -89,26 +90,30 @@ internal sealed class UpdateOwnAuthorProfile(
         CancellationToken cancellationToken = default)
     {
         // Get the current author using the centralized authorization service
-        var authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
-        if (authorResult.IsFailure) return authorResult.DomainError;
+        Result<Author> authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
+        if (authorResult.IsFailure)
+        {
+            return authorResult.DomainError;
+        }
 
-        var author = authorResult.Value;
+
+        Author author = authorResult.Value;
 
         // Sanitize and update the profile using the centralized service
-        var sanitizedBio = InputSanitizationService.SanitizeBio(body.Bio);
+        string? sanitizedBio = InputSanitizationService.SanitizeBio(body.Bio);
         author.Profile.Bio = sanitizedBio;
 
-        var incomingSocialLinks = body.SocialLinks ?? [];
-        var sanitizedLinksByType = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        ICollection<UpdateOwnAuthorSocialLink> incomingSocialLinks = body.SocialLinks ?? [];
+        Dictionary<string, string> sanitizedLinksByType = [with(StringComparer.OrdinalIgnoreCase)];
 
-        foreach (var socialLink in incomingSocialLinks)
+        foreach (UpdateOwnAuthorSocialLink socialLink in incomingSocialLinks)
         {
             if (!AuthorSocialLinkTypes.IsSupported(socialLink.Type))
             {
                 return Errors.UnsupportedSocialLinkType;
             }
 
-            var canonicalValue = InputSanitizationService.SanitizeSocialLinkValue(socialLink.Type, socialLink.Value);
+            string? canonicalValue = InputSanitizationService.SanitizeSocialLinkValue(socialLink.Type, socialLink.Value);
 
             if (string.IsNullOrWhiteSpace(canonicalValue))
             {
@@ -119,7 +124,7 @@ internal sealed class UpdateOwnAuthorProfile(
         }
 
         author.Profile.SocialLinks.Clear();
-        foreach (var socialLink in sanitizedLinksByType.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase))
+        foreach (KeyValuePair<string, string> socialLink in sanitizedLinksByType.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase))
         {
             author.Profile.SocialLinks.Add(new()
             {
@@ -151,7 +156,7 @@ internal sealed class UpdateOwnAuthorProfile(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPut("me/author", async (
+            return builder.MapPut("me/author", static async (
                 [AsParameters] UpdateOwnAuthorProfileQuery query,
                 [FromBody] UpdateOwnAuthorProfileBody body,
                 UpdateOwnAuthorProfile useCase,
@@ -159,7 +164,7 @@ internal sealed class UpdateOwnAuthorProfile(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(body, claimsPrincipal, cancellationToken);
+                Result<UpdateOwnAuthorProfileResponse> result = await useCase.HandleAsync(body, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetOwnAuthorProfile.EndpointName)

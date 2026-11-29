@@ -4,8 +4,10 @@ using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Features.AccountManagement;
+using IHFiction.SharedKernel.Infrastructure;
 
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IHFiction.IntegrationTests.Features.AccountManagement;
@@ -30,26 +32,26 @@ public class EntityTrackingTests : BaseIntegrationTest, IConfigureServices<Entit
         // that can be modified and saved to the database
 
         // Arrange
-        var testUserId = Guid.NewGuid();
-        var originalBio = "Original bio for tracking test.";
+        Guid testUserId = Guid.NewGuid();
+        string originalBio = "Original bio for tracking test.";
         await CreateTestAuthorAsync(testUserId, "Test Author", originalBio);
 
-        var userService = new UserService(_dbContext);
+        UserService userService = new(_dbContext);
 
-        var claims = new ClaimsPrincipal(new ClaimsIdentity([
+        ClaimsPrincipal claims = new(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, testUserId.ToString())
         ], "test"));
 
         // Act
-        var authorResult = await userService.GetAuthorAsync(claims, TestContext.Current.CancellationToken);
+        Result<Author> authorResult = await userService.GetAuthorAsync(claims, TestContext.Current.CancellationToken);
 
         // Assert - Verify we got the author
         Assert.True(authorResult.IsSuccess);
-        var author = authorResult.Value;
+        Author author = authorResult.Value;
         Assert.Equal(originalBio, author.Profile.Bio);
 
         // Verify the entity is tracked by EF
-        var entry = _dbContext.Entry(author);
+        EntityEntry<Author> entry = _dbContext.Entry(author);
         Assert.Equal(EntityState.Unchanged, entry.State);
 
         // Modify the author
@@ -63,7 +65,7 @@ public class EntityTrackingTests : BaseIntegrationTest, IConfigureServices<Entit
 
         // Verify the change was actually saved
         // using var freshDbContext = _scope.ServiceProvider.GetKeyedService<FictionDbContext>(nameof(EntityTrackingTests)) ?? throw new Exception("DbContext not found");
-        var persistedAuthor = await _dbContext.Authors
+        Author persistedAuthor = await _dbContext.Authors
             .Include(a => a.Profile)
             .AsNoTracking()
             .FirstAsync(a => a.UserId == testUserId, cancellationToken: TestContext.Current.CancellationToken);
@@ -78,33 +80,33 @@ public class EntityTrackingTests : BaseIntegrationTest, IConfigureServices<Entit
         // including entity retrieval, modification, and persistence
 
         // Arrange
-        var testUserId = Guid.NewGuid();
-        var originalBio = "Original bio for full workflow test.";
+        Guid testUserId = Guid.NewGuid();
+        string originalBio = "Original bio for full workflow test.";
         await CreateTestAuthorAsync(testUserId, "Test Author", originalBio);
 
-        var userService = new UserService(_dbContext);
-        var authService = new AuthorizationService(_dbContext, userService);
+        UserService userService = new(_dbContext);
+        AuthorizationService authService = new(_dbContext, userService);
 
-        var claims = new ClaimsPrincipal(new ClaimsIdentity([
+        ClaimsPrincipal claims = new(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, testUserId.ToString()),
             new Claim(ClaimTypes.Name, "testuser")
         ], "test"));
 
-        var updateRequest = new UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody(
+        UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody updateRequest = new(
             "Updated bio through complete workflow test."
         );
 
         // Act - Execute the complete update workflow
-        var useCase = new UpdateOwnAuthorProfile(_dbContext, authService);
-        var result = await useCase.HandleAsync(updateRequest, claims, TestContext.Current.CancellationToken);
+        UpdateOwnAuthorProfile useCase = new(_dbContext, authService);
+        Result<UpdateOwnAuthorProfile.UpdateOwnAuthorProfileResponse> result = await useCase.HandleAsync(updateRequest, claims, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
-        Assert.Equal("Updated bio through complete workflow test.", ((dynamic)result.Value!).Profile.Bio);
+        Assert.Equal("Updated bio through complete workflow test.", ((dynamic)result.Value).Profile.Bio);
 
         // Verify the change was persisted to the database
         // using var verificationContext = _scope.ServiceProvider.GetKeyedService<FictionDbContext>(nameof(EntityTrackingTests)) ?? throw new Exception("DbContext not found");
-        var persistedAuthor = await _dbContext.Authors
+        Author persistedAuthor = await _dbContext.Authors
             .Include(a => a.Profile)
             .AsNoTracking()
             .FirstAsync(a => a.UserId == testUserId, cancellationToken: TestContext.Current.CancellationToken);
@@ -119,20 +121,20 @@ public class EntityTrackingTests : BaseIntegrationTest, IConfigureServices<Entit
         // This test verifies that multiple modifications to a tracked entity all persist
 
         // Arrange
-        var testUserId = Guid.NewGuid();
+        Guid testUserId = Guid.NewGuid();
         await CreateTestAuthorAsync(testUserId, "Test Author", "Original bio.");
 
-        var userService = new UserService(_dbContext);
+        UserService userService = new(_dbContext);
 
-        var claims = new ClaimsPrincipal(new ClaimsIdentity([
+        ClaimsPrincipal claims = new(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, testUserId.ToString())
         ], "test"));
 
         // Act
-        var authorResult = await userService.GetAuthorAsync(claims, TestContext.Current.CancellationToken);
+        Result<Author> authorResult = await userService.GetAuthorAsync(claims, TestContext.Current.CancellationToken);
         Assert.True(authorResult.IsSuccess);
 
-        var author = authorResult.Value;
+        Author author = authorResult.Value;
 
         // Make multiple modifications
         author.Profile.Bio = "First modification.";
@@ -146,7 +148,7 @@ public class EntityTrackingTests : BaseIntegrationTest, IConfigureServices<Entit
 
         // Assert - Verify final state
         // using var verificationContext = _scope.ServiceProvider.GetKeyedService<FictionDbContext>(nameof(EntityTrackingTests)) ?? throw new Exception("DbContext not found");
-        var finalAuthor = await _dbContext.Authors
+        Author finalAuthor = await _dbContext.Authors
             .Include(a => a.Profile)
             .AsNoTracking()
             .FirstAsync(a => a.UserId == testUserId, cancellationToken: TestContext.Current.CancellationToken);
@@ -160,21 +162,21 @@ public class EntityTrackingTests : BaseIntegrationTest, IConfigureServices<Entit
         // This test verifies that EF change detection works correctly for tracked entities
 
         // Arrange
-        var testUserId = Guid.NewGuid();
+        Guid testUserId = Guid.NewGuid();
         await CreateTestAuthorAsync(testUserId, "Test Author", "Original bio.");
 
-        var userService = new UserService(_dbContext);
+        UserService userService = new(_dbContext);
 
-        var claims = new ClaimsPrincipal(new ClaimsIdentity([
+        ClaimsPrincipal claims = new(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, testUserId.ToString())
         ], "test"));
 
         // Act
-        var authorResult = await userService.GetAuthorAsync(claims, TestContext.Current.CancellationToken);
+        Result<Author> authorResult = await userService.GetAuthorAsync(claims, TestContext.Current.CancellationToken);
         Assert.True(authorResult.IsSuccess);
 
-        var author = authorResult.Value;
-        var entry = _dbContext.Entry(author);
+        Author author = authorResult.Value;
+        EntityEntry<Author> entry = _dbContext.Entry(author);
 
         // Verify initial state
         Assert.Equal(EntityState.Unchanged, entry.State);
@@ -195,7 +197,8 @@ public class EntityTrackingTests : BaseIntegrationTest, IConfigureServices<Entit
 
     private async Task<Author> CreateTestAuthorAsync(Guid userId, string name, string bio)
     {
-        var author = new Author
+        Author author = new()
+
         {
             UserId = userId,
             Name = name,

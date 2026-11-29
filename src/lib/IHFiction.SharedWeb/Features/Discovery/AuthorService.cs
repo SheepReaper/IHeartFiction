@@ -29,7 +29,7 @@ public class AuthorService(FictionApiClient client)
         string? fields = null,
         CancellationToken cancellationToken = default)
     {
-        return !Ulid.TryParse(authorId, out var ulid)
+        return !Ulid.TryParse(authorId, out Ulid ulid)
             ? DomainError.InvalidUlid
             : await GetAuthorAsync(ulid, fields, cancellationToken);
     }

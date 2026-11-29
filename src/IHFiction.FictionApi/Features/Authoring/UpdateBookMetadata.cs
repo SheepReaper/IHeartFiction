@@ -2,7 +2,9 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
+using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Infrastructure;
@@ -66,16 +68,20 @@ internal sealed class UpdateBookMetadata(
         CancellationToken cancellationToken = default)
     {
         // Authorize book access
-        var authResult = await authorizationService.AuthorizeBookAccessAsync(
+        Result<AuthorizationService.BookAuthorizationResult> authResult = await authorizationService.AuthorizeBookAccessAsync(
             id, claimsPrincipal, StoryAccessLevel.Edit, cancellationToken: cancellationToken);
-        if (authResult.IsFailure) return authResult.DomainError;
+        if (authResult.IsFailure)
+        {
+            return authResult.DomainError;
+        }
 
-        var book = authResult.Value.Book;
-        var sanitizedTitle = InputSanitizationService.SanitizeTitle(body.Title);
-        var sanitizedDescription = InputSanitizationService.SanitizeDescription(body.Description);
+
+        Book book = authResult.Value.Book;
+        string sanitizedTitle = InputSanitizationService.SanitizeTitle(body.Title);
+        string sanitizedDescription = InputSanitizationService.SanitizeDescription(body.Description);
 
         // Ensure current user is in Authors
-        var currentAuthor = authResult.Value.Author;
+        Author currentAuthor = authResult.Value.Author;
         if (!book.Authors.Any(a => a.Id == currentAuthor.Id))
         {
             book.Authors.Add(currentAuthor);
@@ -84,9 +90,13 @@ internal sealed class UpdateBookMetadata(
         // Check for duplicate title within the same story
         if (book.Title != sanitizedTitle)
         {
-            var titleExists = await context.Books.AnyAsync(b => b.StoryId == book.StoryId && b.Title == sanitizedTitle && b.Id != id, cancellationToken);
+            bool titleExists = await context.Books.AnyAsync(b => b.StoryId == book.StoryId && b.Title == sanitizedTitle && b.Id != id, cancellationToken);
             if (titleExists)
+            {
+
                 return Errors.TitleExists;
+            }
+
         }
 
         book.Title = sanitizedTitle;
@@ -122,7 +132,7 @@ internal sealed class UpdateBookMetadata(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPut("books/{id:ulid}", async (
+            return builder.MapPut("books/{id:ulid}", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] UpdateBookMetadataQuery query,
                 [FromBody] UpdateBookMetadataBody body,
@@ -131,7 +141,7 @@ internal sealed class UpdateBookMetadata(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
+                Result<UpdateBookMetadataResponse> result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
                 return result
                     .WithLinks(linker, GetOwnBookContent.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])
                     .ToOkResult(query);

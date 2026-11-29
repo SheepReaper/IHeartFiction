@@ -8,10 +8,10 @@ internal sealed class FictionDbContextDesignTimeFactory : IDesignTimeDbContextFa
 {
     public FictionDbContext CreateDbContext(string[] args)
     {
-        var optionsBuilder = new DbContextOptionsBuilder<FictionDbContext>();
+        DbContextOptionsBuilder<FictionDbContext> optionsBuilder = new();
 
         optionsBuilder
-            .UseNpgsql(options => options.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Application))
+            .UseNpgsql(static options => options.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Application))
             .UseSnakeCaseNamingConvention();
 
         return new FictionDbContext(optionsBuilder.Options);

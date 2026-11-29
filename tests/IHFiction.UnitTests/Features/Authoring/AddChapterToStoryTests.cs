@@ -14,20 +14,20 @@ public class AddChapterToStoryTests
     public void AddChapterToStoryResponse_CanBeCreated()
     {
         // Arrange
-        var chapterId = Ulid.NewUlid();
-        var contentId = ObjectId.GenerateNewId();
-        var storyId = Ulid.NewUlid();
-        var chapterCreatedAt = DateTime.UtcNow;
-        var chapterUpdatedAt = DateTime.UtcNow;
-        var storyUpdatedAt = DateTime.UtcNow.AddMinutes(1);
-        var content = "This is the chapter content.";
-        var note1 = "Author's note";
-        var note2 = "Additional note";
-        var contentUpdatedAt = DateTime.UtcNow;
-        var contentPublishedAt = DateTime.UtcNow;
+        Ulid chapterId = Ulid.NewUlid();
+        ObjectId contentId = ObjectId.GenerateNewId();
+        Ulid storyId = Ulid.NewUlid();
+        DateTime chapterCreatedAt = DateTime.UtcNow;
+        DateTime chapterUpdatedAt = DateTime.UtcNow;
+        DateTime storyUpdatedAt = DateTime.UtcNow.AddMinutes(1);
+        string content = "This is the chapter content.";
+        string note1 = "Author's note";
+        string note2 = "Additional note";
+        DateTime contentUpdatedAt = DateTime.UtcNow;
+        DateTime contentPublishedAt = DateTime.UtcNow;
 
         // Act
-        var response = new CreateStoryChapter.CreateStoryChapterResponse(
+        CreateStoryChapter.CreateStoryChapterResponse response = new(
             storyId,
             "Test Story",
             storyUpdatedAt,

@@ -1,5 +1,5 @@
-using System.Security.Claims;
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 
 using FluentAssertions;
@@ -26,9 +26,9 @@ public sealed class CookieAuthenticationTests
     [Fact]
     public void CreateLoginProperties_CreatesPersistentSession()
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
 
-        var properties = LoginLogoutEndpointRouteBuilderExtensions.CreateLoginProperties("/stories", context);
+        AuthenticationProperties properties = LoginLogoutEndpointRouteBuilderExtensions.CreateLoginProperties("/stories", context);
 
         properties.IsPersistent.Should().BeTrue();
         properties.RedirectUri.Should().Be("/stories");
@@ -43,9 +43,9 @@ public sealed class CookieAuthenticationTests
     [InlineData("/login?returnUrl=%2F")]
     public void CreateLoginProperties_FallsBackToRoot_WhenReturnUrlTargetsAuthEndpoints(string returnUrl)
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
 
-        var properties = LoginLogoutEndpointRouteBuilderExtensions.CreateLoginProperties(returnUrl, context);
+        AuthenticationProperties properties = LoginLogoutEndpointRouteBuilderExtensions.CreateLoginProperties(returnUrl, context);
 
         properties.RedirectUri.Should().Be("/");
     }
@@ -57,9 +57,9 @@ public sealed class CookieAuthenticationTests
     [InlineData(null)]
     public void CreateLoginProperties_FallsBackToRoot_WhenReturnUrlIsExternalOrInvalid(string? returnUrl)
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
 
-        var properties = LoginLogoutEndpointRouteBuilderExtensions.CreateLoginProperties(returnUrl, context);
+        AuthenticationProperties properties = LoginLogoutEndpointRouteBuilderExtensions.CreateLoginProperties(returnUrl, context);
 
         properties.RedirectUri.Should().Be("/");
     }
@@ -67,9 +67,9 @@ public sealed class CookieAuthenticationTests
     [Fact]
     public void CreateRegisterProperties_SetsKeycloakRegisterAction_WithoutInvalidPrompt()
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
 
-        var properties = LoginLogoutEndpointRouteBuilderExtensions.CreateRegisterProperties("/stories", context);
+        AuthenticationProperties properties = LoginLogoutEndpointRouteBuilderExtensions.CreateRegisterProperties("/stories", context);
 
         properties.IsPersistent.Should().BeTrue();
         properties.RedirectUri.Should().Be("/stories");
@@ -84,9 +84,9 @@ public sealed class CookieAuthenticationTests
     [InlineData("/authentication/login")]
     public void CreateLogoutProperties_FallsBackToRoot_WhenReturnUrlTargetsAuthEndpoints(string returnUrl)
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
 
-        var properties = LoginLogoutEndpointRouteBuilderExtensions.CreateLogoutProperties(returnUrl, context);
+        AuthenticationProperties properties = LoginLogoutEndpointRouteBuilderExtensions.CreateLogoutProperties(returnUrl, context);
 
         properties.RedirectUri.Should().Be("/");
     }
@@ -94,12 +94,12 @@ public sealed class CookieAuthenticationTests
     [Fact]
     public void ConfigureCookieOidc_UsesExplicitFourteenDayTicketLifetime()
     {
-        var services = new ServiceCollection();
+        ServiceCollection services = new();
         services.AddLogging();
         services.ConfigureCookieOidc("cookie", "oidc");
 
-        using var provider = services.BuildServiceProvider();
-        var options = provider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get("cookie");
+        using ServiceProvider provider = services.BuildServiceProvider();
+        CookieAuthenticationOptions options = provider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get("cookie");
 
         options.ExpireTimeSpan.Should().Be(TimeSpan.FromDays(14));
         options.Cookie.MaxAge.Should().Be(TimeSpan.FromDays(14));
@@ -109,7 +109,7 @@ public sealed class CookieAuthenticationTests
     [Fact]
     public void MergeRefreshedTokens_PreservesTokensOmittedByProvider()
     {
-        var properties = new AuthenticationProperties();
+        AuthenticationProperties properties = new();
         properties.StoreTokens([
             new AuthenticationToken { Name = OpenIdConnectParameterNames.AccessToken, Value = "old-access" },
             new AuthenticationToken { Name = OpenIdConnectParameterNames.IdToken, Value = "old-id" },
@@ -119,23 +119,24 @@ public sealed class CookieAuthenticationTests
             new AuthenticationToken { Name = "custom-token", Value = "keep-me" },
         ]);
 
-        var refreshed = new OpenIdConnectMessage
+        OpenIdConnectMessage refreshed = new()
+
         {
             AccessToken = "new-access",
             ExpiresIn = "300",
         };
 
-        var tokens = CookieOidcRefresher.MergeRefreshedTokens(
+        IReadOnlyList<AuthenticationToken> tokens = CookieOidcRefresher.MergeRefreshedTokens(
             properties,
             refreshed,
             new DateTimeOffset(2026, 9, 27, 12, 0, 0, TimeSpan.Zero));
 
-        tokens.Should().Contain(token => token.Name == OpenIdConnectParameterNames.AccessToken && token.Value == "new-access");
-        tokens.Should().Contain(token => token.Name == OpenIdConnectParameterNames.IdToken && token.Value == "old-id");
-        tokens.Should().Contain(token => token.Name == OpenIdConnectParameterNames.RefreshToken && token.Value == "old-refresh");
-        tokens.Should().Contain(token => token.Name == OpenIdConnectParameterNames.TokenType && token.Value == "Bearer");
-        tokens.Should().Contain(token => token.Name == "custom-token" && token.Value == "keep-me");
-        tokens.Should().Contain(token => token.Name == "expires_at" && token.Value == "2026-09-27T12:05:00.0000000+00:00");
+        tokens.Should().Contain(static token => token.Name == OpenIdConnectParameterNames.AccessToken && token.Value == "new-access");
+        tokens.Should().Contain(static token => token.Name == OpenIdConnectParameterNames.IdToken && token.Value == "old-id");
+        tokens.Should().Contain(static token => token.Name == OpenIdConnectParameterNames.RefreshToken && token.Value == "old-refresh");
+        tokens.Should().Contain(static token => token.Name == OpenIdConnectParameterNames.TokenType && token.Value == "Bearer");
+        tokens.Should().Contain(static token => token.Name == "custom-token" && token.Value == "keep-me");
+        tokens.Should().Contain(static token => token.Name == "expires_at" && token.Value == "2026-09-27T12:05:00.0000000+00:00");
     }
 
     [Theory]
@@ -150,26 +151,26 @@ public sealed class CookieAuthenticationTests
     [Fact]
     public async Task RefreshPrincipalAsync_WithoutNewIdOrRefreshToken_PreservesSession()
     {
-        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "reader")], "cookie"));
-        var properties = CreateProperties();
-        var refresher = CreateRefresher(HttpStatusCode.OK, """
+        ClaimsPrincipal principal = new(new ClaimsIdentity([new Claim(ClaimTypes.Name, "reader")], "cookie"));
+        AuthenticationProperties properties = CreateProperties();
+        CookieOidcRefresher refresher = CreateRefresher(HttpStatusCode.OK, """
             {"access_token":"new-access","expires_in":300,"token_type":"Bearer"}
             """);
 
-        var result = await refresher.RefreshPrincipalAsync(properties, principal, "oidc", TestContext.Current.CancellationToken);
+        CookieOidcRefresher.RefreshResult result = await refresher.RefreshPrincipalAsync(properties, principal, "oidc", TestContext.Current.CancellationToken);
 
         result.Status.Should().Be(CookieOidcRefresher.RefreshStatus.Success);
         result.Principal.Should().BeSameAs(principal);
-        result.Tokens.Should().Contain(token => token.Name == OpenIdConnectParameterNames.IdToken && token.Value == "old-id");
-        result.Tokens.Should().Contain(token => token.Name == OpenIdConnectParameterNames.RefreshToken && token.Value == "old-refresh");
+        result.Tokens.Should().Contain(static token => token.Name == OpenIdConnectParameterNames.IdToken && token.Value == "old-id");
+        result.Tokens.Should().Contain(static token => token.Name == OpenIdConnectParameterNames.RefreshToken && token.Value == "old-refresh");
     }
 
     [Fact]
     public async Task RefreshPrincipalAsync_WhenRefreshTokenIsRevoked_ReturnsInvalidSession()
     {
-        var refresher = CreateRefresher(HttpStatusCode.BadRequest, """{"error":"invalid_grant"}""");
+        CookieOidcRefresher refresher = CreateRefresher(HttpStatusCode.BadRequest, """{"error":"invalid_grant"}""");
 
-        var result = await refresher.RefreshPrincipalAsync(
+        CookieOidcRefresher.RefreshResult result = await refresher.RefreshPrincipalAsync(
             CreateProperties(),
             new ClaimsPrincipal(),
             "oidc",
@@ -181,9 +182,9 @@ public sealed class CookieAuthenticationTests
     [Fact]
     public async Task RefreshPrincipalAsync_WhenProviderIsUnavailable_RetainsSession()
     {
-        var refresher = CreateRefresher(HttpStatusCode.ServiceUnavailable, """{"error":"temporarily_unavailable"}""");
+        CookieOidcRefresher refresher = CreateRefresher(HttpStatusCode.ServiceUnavailable, """{"error":"temporarily_unavailable"}""");
 
-        var result = await refresher.RefreshPrincipalAsync(
+        CookieOidcRefresher.RefreshResult result = await refresher.RefreshPrincipalAsync(
             CreateProperties(),
             new ClaimsPrincipal(),
             "oidc",
@@ -194,7 +195,7 @@ public sealed class CookieAuthenticationTests
 
     private static AuthenticationProperties CreateProperties()
     {
-        var properties = new AuthenticationProperties();
+        AuthenticationProperties properties = new();
         properties.StoreTokens([
             new AuthenticationToken { Name = OpenIdConnectParameterNames.AccessToken, Value = "old-access" },
             new AuthenticationToken { Name = OpenIdConnectParameterNames.IdToken, Value = "old-id" },
@@ -207,7 +208,8 @@ public sealed class CookieAuthenticationTests
 
     private static CookieOidcRefresher CreateRefresher(HttpStatusCode statusCode, string responseBody)
     {
-        var options = new OpenIdConnectOptions
+        OpenIdConnectOptions options = new()
+
         {
             ClientId = "client",
             ClientSecret = "secret",
@@ -218,17 +220,20 @@ public sealed class CookieAuthenticationTests
             Backchannel = new HttpClient(new StubHttpMessageHandler(statusCode, responseBody)),
             TimeProvider = TimeProvider.System,
         };
-        var optionsMonitor = NSubstitute.Substitute.For<IOptionsMonitor<OpenIdConnectOptions>>();
+        IOptionsMonitor<OpenIdConnectOptions> optionsMonitor = NSubstitute.Substitute.For<IOptionsMonitor<OpenIdConnectOptions>>();
         optionsMonitor.Get("oidc").Returns(options);
         return new CookieOidcRefresher(optionsMonitor, NullLogger<CookieOidcRefresher>.Instance);
     }
 
     private sealed class StubHttpMessageHandler(HttpStatusCode statusCode, string responseBody) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(statusCode)
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new HttpResponseMessage(statusCode)
             {
                 Content = new StringContent(responseBody, Encoding.UTF8, "application/json"),
             });
+        }
+
     }
 }

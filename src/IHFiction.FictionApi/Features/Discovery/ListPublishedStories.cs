@@ -1,8 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
@@ -15,6 +12,9 @@ using IHFiction.SharedKernel.Linking;
 using IHFiction.SharedKernel.Pagination;
 using IHFiction.SharedKernel.Searching;
 using IHFiction.SharedKernel.Sorting;
+
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace IHFiction.FictionApi.Features.Discovery;
 
@@ -36,9 +36,13 @@ internal sealed class ListPublishedStories(
             "ListPublishedStories.InvalidTagKey",
             "TagKey must contain one to three comma-separated tags, up to 300 characters: category:value, category:subcategory:value, a unique value, or id:tagId. Tags use AND semantics; legacy + separators are accepted.");
 
-        public static DomainError InvalidFields(string detail) => new(
+        public static DomainError InvalidFields(string detail)
+        {
+            return new(
             "ListPublishedStories.InvalidFields",
             $"Fields must be a comma-separated list of: storyId, title, description, publishedAt, updatedAt, hasContent, hasChapters, hasBooks, hasCoverImage, chapterCount, authorId, authorName, readCount, completionStatus. {detail}");
+        }
+
     }
 
     /// <param name="Page">One-based page number.</param>
@@ -113,23 +117,33 @@ internal sealed class ListPublishedStories(
             DateTime updatedAt, bool hasContent, bool hasChapters, bool hasBooks, bool hasCoverImage,
             int chapterCount, Ulid authorId, string authorName)
             : this(storyId, title, description, publishedAt, updatedAt, hasContent, hasChapters, hasBooks,
-                hasCoverImage, chapterCount, authorId, authorName, 0, StoryCompletionStatus.InProgress.ToString()) { }
+                hasCoverImage, chapterCount, authorId, authorName, 0, StoryCompletionStatus.InProgress.ToString())
+        { }
     }
 
     public async Task<Result<PagedCollection<ListPublishedStoriesItem>>> HandleAsync(
         ListPublishedStoriesQuery query,
         CancellationToken cancellationToken = default)
     {
-        if (!SortMappingRegistry.Validate<ListPublishedStoriesItem>(query)) return Errors.InvalidSort;
-        if (!DataShapingService.TryValidate<ListPublishedStoriesItem>(query.Fields, out var fieldsError))
+        if (!SortMappingRegistry.Validate<ListPublishedStoriesItem>(query))
+        {
+            return Errors.InvalidSort;
+        }
+
+
+        if (!DataShapingService.TryValidate<ListPublishedStoriesItem>(query.Fields, out ValidationResult? fieldsError))
+        {
+
             return Errors.InvalidFields(fieldsError.ErrorMessage ?? string.Empty);
+        }
 
         // Build the base query for published stories
-        var completionStatus = string.IsNullOrWhiteSpace(query.CompletionStatus)
-            ? (StoryCompletionStatus?)null
+
+        StoryCompletionStatus? completionStatus = string.IsNullOrWhiteSpace(query.CompletionStatus)
+            ? null
             : Enum.Parse<StoryCompletionStatus>(query.CompletionStatus, ignoreCase: false);
 
-        var stories = context.Stories
+        IQueryable<Story> stories = context.Stories
             .AsNoTracking()
             .Where(s => s.PublishedAt != null)
             .Where(s => query.AuthorId == null || s.Authors.Any(a => a.Id == query.AuthorId))
@@ -137,7 +151,7 @@ internal sealed class ListPublishedStories(
 
         if (!string.IsNullOrWhiteSpace(query.TagKey))
         {
-            var resolution = await tagResolver.HandleAsync(query.TagKey, includeStoryCount: false, cancellationToken: cancellationToken);
+            Result<ResolveTagLanding.ResolveTagLandingResponse> resolution = await tagResolver.HandleAsync(query.TagKey, includeStoryCount: false, cancellationToken: cancellationToken);
             if (!resolution.IsSuccess)
             {
                 if (resolution.DomainError.Code == ResolveTagLanding.Errors.NotFound.Code)
@@ -167,7 +181,7 @@ internal sealed class ListPublishedStories(
         stories = stories.ApplySort<Story, ListPublishedStoriesItem>(query);
 
         // Apply projection
-        var proj = stories.Select(s => new ListPublishedStoriesItem(
+        IQueryable<ListPublishedStoriesItem> proj = stories.Select(s => new ListPublishedStoriesItem(
             s.Id,
             s.Title,
             s.Description,
@@ -192,12 +206,13 @@ internal sealed class ListPublishedStories(
 
     internal static List<LinkItem> BuildStoryItemLinks(LinkService linker, ListPublishedStoriesItem story)
     {
-        var storyId = story.StoryId.ToString();
-        var links = new List<LinkItem>
-        {
+        string storyId = story.StoryId.ToString();
+        List<LinkItem> links =
+
+        [
             linker.Create<GetPublishedStory>("self", HttpMethods.Get, [new("id", storyId)]),
             linker.Create<GetAuthor>("author", HttpMethods.Get, [new("id", story.AuthorId.ToString())])
-        };
+        ];
 
         if (story.HasChapters || story.HasBooks)
         {
@@ -224,7 +239,7 @@ internal sealed class ListPublishedStories(
                 [FromServices] LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = (await useCase
+                Result<LinkedPagedCollection<ListPublishedStoriesItem>> result = (await useCase
                     .HandleAsync(query, cancellationToken))
                     .WithLinks(
                         linker,
@@ -256,7 +271,7 @@ internal sealed class ListPublishedStories(
                 "This is a public endpoint that does not require authentication and only " +
                 "returns stories that have been explicitly published by their authors.")
             .WithMetadata(new ValidationErrorMapping(problem =>
-                problem.Errors.TryGetValue(nameof(ListPublishedStoriesQuery.Fields), out var errors)
+                problem.Errors.TryGetValue(nameof(ListPublishedStoriesQuery.Fields), out string[]? errors)
                     ? Errors.InvalidFields(string.Join(" ", errors))
                     : null))
             .WithTags(ApiTags.Stories)

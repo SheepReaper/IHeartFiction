@@ -1,4 +1,5 @@
 using IHFiction.FictionApi.Features.Reading;
+
 namespace IHFiction.UnitTests.Features.Reading;
 
 public sealed class ReadIdentityTests
@@ -8,8 +9,8 @@ public sealed class ReadIdentityTests
     {
         const string deviceId = "browser-device-123";
 
-        var first = ReadIdentity.ForDevice(deviceId);
-        var second = ReadIdentity.ForDevice(deviceId);
+        string first = ReadIdentity.ForDevice(deviceId);
+        string second = ReadIdentity.ForDevice(deviceId);
 
         Assert.Equal(first, second);
         Assert.StartsWith("d:", first, StringComparison.Ordinal);
@@ -19,7 +20,7 @@ public sealed class ReadIdentityTests
     [Fact]
     public void ForUser_UsesCanonicalLowercaseGuid()
     {
-        var userId = Guid.Parse("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE");
+        Guid userId = Guid.Parse("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE");
 
         Assert.Equal("u:AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", ReadIdentity.ForUser(userId));
     }

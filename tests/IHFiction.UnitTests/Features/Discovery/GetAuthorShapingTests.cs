@@ -1,3 +1,5 @@
+using System.Dynamic;
+
 using FluentAssertions;
 
 using IHFiction.FictionApi.Extensions;
@@ -16,7 +18,7 @@ public class GetAuthorShapingTests
     public void WithLinks_And_ShapeData_Flattens_LinkedWrapper()
     {
         // Arrange
-        var response = new GetAuthor.GetAuthorResponse(
+        GetAuthor.GetAuthorResponse response = new(
             UserId: Guid.NewGuid(),
             Name: "Test Author",
             AvatarUrl: null,
@@ -29,17 +31,17 @@ public class GetAuthorShapingTests
         );
 
         // Wrap into domain Result and attach links
-        var baseResult = Result.Success(response);
-        var link = new LinkItem("/authors/01", "self", HttpMethods.Get);
-        var linkedResult = baseResult.WithLinks(new[] { link });
+        Result<GetAuthor.GetAuthorResponse> baseResult = Result.Success(response);
+        LinkItem link = new("/authors/01", "self", HttpMethods.Get);
+        Result<Linked<GetAuthor.GetAuthorResponse>> linkedResult = baseResult.WithLinks(new[] { link });
 
         // Ensure wrapping succeeded
         linkedResult.IsSuccess.Should().BeTrue();
-        var linkedValue = linkedResult.Value!; // Linked<GetAuthorResponse>
+        Linked<GetAuthor.GetAuthorResponse> linkedValue = linkedResult.Value!; // Linked<GetAuthorResponse>
 
         // Act - shape the linked value to an ExpandoObject which should flatten Linked<T>
-        var shaped = DataShapingService.ShapeData(linkedValue, null);
-        var dict = (IDictionary<string, object?>)shaped;
+        ExpandoObject shaped = DataShapingService.ShapeData(linkedValue, null);
+        IDictionary<string, object?> dict = shaped;
 
         // Assert - top-level properties from GetAuthorResponse should exist
         dict.Should().ContainKey("UserId");
@@ -52,7 +54,7 @@ public class GetAuthorShapingTests
         dict.Should().ContainKey("links");
         dict["links"].Should().BeAssignableTo<IEnumerable<LinkItem>>();
 
-        var links = ((IEnumerable<LinkItem>)dict["links"]!).ToList();
+        List<LinkItem> links = [.. (IEnumerable<LinkItem>)dict["links"]!];
         links.Should().ContainSingle();
         links.First().Href.Should().Be("/authors/01");
         links.First().Rel.Should().Be("self");
@@ -61,7 +63,7 @@ public class GetAuthorShapingTests
     [Fact]
     public void WithLinks_And_ShapeData_WithSelectedFields_FiltersInnerPropertiesAndRetainsLinks()
     {
-        var response = new GetAuthor.GetAuthorResponse(
+        GetAuthor.GetAuthorResponse response = new(
             UserId: Guid.NewGuid(),
             Name: "Test Author",
             AvatarUrl: null,
@@ -73,14 +75,14 @@ public class GetAuthorShapingTests
             TotalStories: 1
         );
 
-        var linkedValue = Result.Success(response)
+        Linked<GetAuthor.GetAuthorResponse> linkedValue = Result.Success(response)
             .WithLinks([new LinkItem("/authors/01", "self", HttpMethods.Get)])
             .Value!;
 
         DataShapingService.HasRegisteredShaper<GetAuthor.GetAuthorResponse>().Should().BeTrue();
 
-        var shaped = DataShapingService.ShapeData(linkedValue, "name,totalStories");
-        var dict = (IDictionary<string, object?>)shaped;
+        ExpandoObject shaped = DataShapingService.ShapeData(linkedValue, "name,totalStories");
+        IDictionary<string, object?> dict = shaped;
 
         dict.Keys.Should().BeEquivalentTo("Name", "TotalStories", "links");
         dict["Name"].Should().Be("Test Author");

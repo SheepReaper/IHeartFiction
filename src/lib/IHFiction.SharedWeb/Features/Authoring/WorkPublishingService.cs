@@ -10,16 +10,24 @@ public class WorkPublishingService(FictionApiClient client)
         PublishWorkBody body,
         string? fields = null,
         CancellationToken cancellationToken = default
-    ) => id == Ulid.Empty
+    )
+    {
+        return id == Ulid.Empty
         ? DomainError.EmptyUlid
         : await client.PublishWorkAsync(id, body, fields, cancellationToken).HandleApiException();
+    }
+
 
     public async ValueTask<Result<LinkedOfPublishWorkResponse>> PublishWorkAsync(
         string id,
         PublishWorkBody body,
         string? fields = null,
         CancellationToken cancellationToken = default
-    ) => !Ulid.TryParse(id, out var ulid)
+    )
+    {
+        return !Ulid.TryParse(id, out Ulid ulid)
         ? DomainError.InvalidUlid
         : await PublishWorkAsync(ulid, body, fields, cancellationToken);
+    }
+
 }

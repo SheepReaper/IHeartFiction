@@ -8,10 +8,17 @@ internal sealed partial class VisitorIdentityHandler(VisitorContext visitor, ILo
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         request.Headers.Remove("X-Forwarded-For");
-        if (IPAddress.TryParse(visitor.ClientIp, out var address))
+        if (IPAddress.TryParse(visitor.ClientIp, out IPAddress? address))
+        {
             request.Headers.TryAddWithoutValidation("X-Forwarded-For", VisitorContext.Normalize(address));
+        }
         else
+        {
+
             MissingVisitorIdentity();
+        }
+
+
         return base.SendAsync(request, cancellationToken);
     }
 

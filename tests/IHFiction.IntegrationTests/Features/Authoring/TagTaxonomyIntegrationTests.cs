@@ -1,5 +1,6 @@
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Searching.Domain;
 using IHFiction.Data.Stories.Domain;
@@ -8,6 +9,8 @@ using IHFiction.FictionApi.Features.Administration;
 using IHFiction.FictionApi.Features.Authoring;
 using IHFiction.FictionApi.Features.Discovery;
 using IHFiction.FictionApi.Infrastructure;
+using IHFiction.SharedKernel.Infrastructure;
+using IHFiction.SharedKernel.Pagination;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,15 +36,15 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
     [Fact]
     public async Task ReplaceStoryTags_AddsAndRemovesTheCompleteSet()
     {
-        var author = new Data.Authors.Domain.Author { Name = "Tag Author", UserId = Guid.NewGuid() };
-        var story = new Story { Title = "Tagged Story", Description = "Test", Owner = author, OwnerId = author.Id };
+        Author author = new() { Name = "Tag Author", UserId = Guid.NewGuid() };
+        Story story = new() { Title = "Tagged Story", Description = "Test", Owner = author, OwnerId = author.Id };
         _context.AddRange(author, story);
         await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var useCase = new AddTagsToStory(_context, new UserService(_context), Substitute.For<IMessageBus>());
-        var principal = Principal(author.UserId);
+        AddTagsToStory useCase = new(_context, new UserService(_context), Substitute.For<IMessageBus>());
+        ClaimsPrincipal principal = Principal(author.UserId);
 
-        var first = await useCase.HandleAsync(
+        Result<AddTagsToStory.AddTagsToStoryResponse> first = await useCase.HandleAsync(
             story.Id,
             new AddTagsToStory.AddTagsToStoryBody(["genre:Fantasy", "theme:Found Family"]),
             principal,
@@ -50,7 +53,7 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
         Assert.True(first.IsSuccess);
         Assert.Equal(2, first.Value.TotalTags);
 
-        var replacement = await useCase.HandleAsync(
+        Result<AddTagsToStory.AddTagsToStoryResponse> replacement = await useCase.HandleAsync(
             story.Id,
             new AddTagsToStory.AddTagsToStoryBody(["genre:Fantasy"]),
             principal,
@@ -61,7 +64,7 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
         Assert.Single((await _context.Stories.Include(candidate => candidate.Tags)
             .SingleAsync(candidate => candidate.Id == story.Id, TestContext.Current.CancellationToken)).Tags);
 
-        var empty = await useCase.HandleAsync(
+        Result<AddTagsToStory.AddTagsToStoryResponse> empty = await useCase.HandleAsync(
             story.Id,
             new AddTagsToStory.AddTagsToStoryBody([]),
             principal,
@@ -74,14 +77,14 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
     [Fact]
     public async Task ReplaceStoryTags_SetsOneHundredTagsInOneRequest()
     {
-        var author = new Data.Authors.Domain.Author { Name = "Bulk Tag Author", UserId = Guid.NewGuid() };
-        var story = new Story { Title = "Bulk Tagged Story", Description = "Test", Owner = author, OwnerId = author.Id };
+        Author author = new() { Name = "Bulk Tag Author", UserId = Guid.NewGuid() };
+        Story story = new() { Title = "Bulk Tagged Story", Description = "Test", Owner = author, OwnerId = author.Id };
         _context.AddRange(author, story);
         await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var tags = Enumerable.Range(1, 100).Select(index => $"theme:Group {index % 5}:Value {index:D3}").ToArray();
-        var useCase = new AddTagsToStory(_context, new UserService(_context), Substitute.For<IMessageBus>());
+        string[] tags = [.. Enumerable.Range(1, 100).Select(index => $"theme:Group {index % 5}:Value {index:D3}")];
+        AddTagsToStory useCase = new(_context, new UserService(_context), Substitute.For<IMessageBus>());
 
-        var result = await useCase.HandleAsync(
+        Result<AddTagsToStory.AddTagsToStoryResponse> result = await useCase.HandleAsync(
             story.Id,
             new AddTagsToStory.AddTagsToStoryBody(tags),
             Principal(author.UserId),
@@ -98,11 +101,12 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
     [Fact]
     public async Task PublicTagDiscovery_CountsPublishedStoriesAndFiltersByCanonicalOrSynonymKey()
     {
-        var author = new Data.Authors.Domain.Author { Name = "Discovery Author", UserId = Guid.NewGuid() };
-        var canonicalTag = Tag.CreateCanonical("universe", null, "Kantai Collection");
-        var synonym = Tag.CreateSynonym(canonicalTag, "universe", null, "Kancolle");
-        var unrelatedTag = Tag.CreateCanonical("universe", null, "Ace Combat");
-        var publishedMatch = new Story
+        Author author = new() { Name = "Discovery Author", UserId = Guid.NewGuid() };
+        CanonicalTag canonicalTag = Tag.CreateCanonical("universe", null, "Kantai Collection");
+        SynonymTag synonym = Tag.CreateSynonym(canonicalTag, "universe", null, "Kancolle");
+        CanonicalTag unrelatedTag = Tag.CreateCanonical("universe", null, "Ace Combat");
+        Story publishedMatch = new()
+
         {
             Title = "Published Match",
             Description = "Discoverable by tag.",
@@ -110,14 +114,16 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
             OwnerId = author.Id,
             PublishedAt = DateTime.UtcNow
         };
-        var draftMatch = new Story
+        Story draftMatch = new()
+
         {
             Title = "Draft Match",
             Description = "Must stay private.",
             Owner = author,
             OwnerId = author.Id
         };
-        var publishedOther = new Story
+        Story publishedOther = new()
+
         {
             Title = "Published Other",
             Description = "A different universe.",
@@ -132,35 +138,35 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
         await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
         _context.ChangeTracker.Clear();
 
-        var paginator = new PaginationService(Options.Create(new PaginationOptions()));
-        var listTags = new ListTags(_context, paginator);
-        var tagsResult = await listTags.HandleAsync(
+        PaginationService paginator = new(Options.Create(new PaginationOptions()));
+        ListTags listTags = new(_context, paginator);
+        Result<PagedCollection<ListTags.ListTagsItem>> tagsResult = await listTags.HandleAsync(
             new ListTags.ListTagsQuery(PageSize: 200),
             TestContext.Current.CancellationToken);
 
         Assert.True(tagsResult.IsSuccess);
-        var listedTag = Assert.Single(tagsResult.Value.Data, tag => tag.TagId == canonicalTag.Id);
+        ListTags.ListTagsItem listedTag = Assert.Single(tagsResult.Value.Data, tag => tag.TagId == canonicalTag.Id);
         Assert.Equal("universe:kantaicollection", listedTag.NormalizedKey);
         Assert.Equal(1, listedTag.StoryCount);
 
-        var listStories = new ListPublishedStories(_context, paginator);
-        var canonicalResult = await listStories.HandleAsync(
+        ListPublishedStories listStories = new(_context, paginator);
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> canonicalResult = await listStories.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: canonicalTag.NormalizedKey),
             TestContext.Current.CancellationToken);
-        var synonymResult = await listStories.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> synonymResult = await listStories.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: synonym.NormalizedKey.ToUpperInvariant()),
             TestContext.Current.CancellationToken);
-        var unknownResult = await listStories.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> unknownResult = await listStories.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: "universe:unknown"),
             TestContext.Current.CancellationToken);
 
         Assert.True(canonicalResult.IsSuccess);
         Assert.True(synonymResult.IsSuccess);
         Assert.True(unknownResult.IsSuccess);
-        Assert.Equal(publishedMatch.Id, Assert.Single(canonicalResult.Value!.Data).StoryId);
-        Assert.Equal(publishedMatch.Id, Assert.Single(synonymResult.Value!.Data).StoryId);
-        Assert.Empty(unknownResult.Value!.Data);
-        var details = await new GetPublishedStory(new EntityLoaderService(_context))
+        Assert.Equal(publishedMatch.Id, Assert.Single(canonicalResult.Value.Data).StoryId);
+        Assert.Equal(publishedMatch.Id, Assert.Single(synonymResult.Value.Data).StoryId);
+        Assert.Empty(unknownResult.Value.Data);
+        Result<GetPublishedStory.GetPublishedStoryResponse> details = await new GetPublishedStory(new EntityLoaderService(_context))
             .HandleAsync(publishedMatch.Id, TestContext.Current.CancellationToken);
         Assert.True(details.IsSuccess);
         Assert.Equal("universe:kantai-collection", Assert.Single(details.Value.Tags).RouteKey);
@@ -169,13 +175,14 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
     [Fact]
     public async Task PublicTagDiscovery_SupportsValueOnlyAndMultiTagIntersection()
     {
-        var author = new Data.Authors.Domain.Author { Name = "Tag Discovery Author", UserId = Guid.NewGuid() };
-        var fantasyTag = Tag.CreateCanonical("genre", null, "Fantasy");
-        var kancolleTag = Tag.CreateCanonical("universe", null, "Kantai Collection");
-        var kancolleSynonym = Tag.CreateSynonym(kancolleTag, "universe", null, "Kancolle");
-        var sciFiTag = Tag.CreateCanonical("genre", null, "Sci-Fi");
+        Author author = new() { Name = "Tag Discovery Author", UserId = Guid.NewGuid() };
+        CanonicalTag fantasyTag = Tag.CreateCanonical("genre", null, "Fantasy");
+        CanonicalTag kancolleTag = Tag.CreateCanonical("universe", null, "Kantai Collection");
+        SynonymTag kancolleSynonym = Tag.CreateSynonym(kancolleTag, "universe", null, "Kancolle");
+        CanonicalTag sciFiTag = Tag.CreateCanonical("genre", null, "Sci-Fi");
 
-        var fantasyKancolleStory = new Story
+        Story fantasyKancolleStory = new()
+
         {
             Title = "Fantasy Kancolle",
             Description = "A cross-genre story.",
@@ -186,7 +193,8 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
         fantasyKancolleStory.Tags.Add(fantasyTag);
         fantasyKancolleStory.Tags.Add(kancolleTag);
 
-        var fantasyOnlyStory = new Story
+        Story fantasyOnlyStory = new()
+
         {
             Title = "Fantasy Only",
             Description = "Pure fantasy.",
@@ -200,65 +208,65 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
         await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
         _context.ChangeTracker.Clear();
 
-        var paginator = new PaginationService(Options.Create(new PaginationOptions()));
-        var listStories = new ListPublishedStories(_context, paginator);
+        PaginationService paginator = new(Options.Create(new PaginationOptions()));
+        ListPublishedStories listStories = new(_context, paginator);
 
         // Value-only query matching canonical tag
-        var fantasyResult = await listStories.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> fantasyResult = await listStories.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: "fantasy"),
             TestContext.Current.CancellationToken);
         Assert.True(fantasyResult.IsSuccess);
-        Assert.Equal(2, fantasyResult.Value!.Data.Count());
+        Assert.Equal(2, fantasyResult.Value.Data.Count());
 
         // Value-only query matching synonym tag
-        var synonymValueResult = await listStories.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> synonymValueResult = await listStories.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: "kancolle"),
             TestContext.Current.CancellationToken);
         Assert.True(synonymValueResult.IsSuccess);
-        Assert.Single(synonymValueResult.Value!.Data);
-        Assert.Equal(fantasyKancolleStory.Id, synonymValueResult.Value!.Data.First().StoryId);
+        Assert.Single(synonymValueResult.Value.Data);
+        Assert.Equal(fantasyKancolleStory.Id, synonymValueResult.Value.Data.First().StoryId);
 
         // Multi-tag intersection query (canonical + synonym)
-        var intersectionResult = await listStories.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> intersectionResult = await listStories.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: "fantasy+kancolle"),
             TestContext.Current.CancellationToken);
         Assert.True(intersectionResult.IsSuccess);
-        Assert.Single(intersectionResult.Value!.Data);
-        Assert.Equal(fantasyKancolleStory.Id, intersectionResult.Value!.Data.First().StoryId);
+        Assert.Single(intersectionResult.Value.Data);
+        Assert.Equal(fantasyKancolleStory.Id, intersectionResult.Value.Data.First().StoryId);
 
         // Multi-tag intersection query (fully-qualified)
-        var fullyQualifiedIntersection = await listStories.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> fullyQualifiedIntersection = await listStories.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: "genre:fantasy+universe:kantaicollection"),
             TestContext.Current.CancellationToken);
         Assert.True(fullyQualifiedIntersection.IsSuccess);
-        Assert.Single(fullyQualifiedIntersection.Value!.Data);
-        Assert.Equal(fantasyKancolleStory.Id, fullyQualifiedIntersection.Value!.Data.First().StoryId);
+        Assert.Single(fullyQualifiedIntersection.Value.Data);
+        Assert.Equal(fantasyKancolleStory.Id, fullyQualifiedIntersection.Value.Data.First().StoryId);
 
         // Multi-tag with no overlap
-        var noOverlap = await listStories.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> noOverlap = await listStories.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: "scifi+kancolle"),
             TestContext.Current.CancellationToken);
         Assert.True(noOverlap.IsSuccess);
-        Assert.Empty(noOverlap.Value!.Data);
+        Assert.Empty(noOverlap.Value.Data);
     }
 
     [Fact]
     public async Task RenameThenBulkMerge_PreservesSpellingsAndMovesWorkRelationships()
     {
-        var source = Tag.CreateCanonical("genre", null, "Sci Fi");
-        var secondSource = Tag.CreateCanonical("genre", null, "Space Opera");
-        var target = Tag.CreateCanonical("genre", null, "Science Fiction");
-        var author = new Data.Authors.Domain.Author { Name = "Taxonomy Admin", UserId = Guid.NewGuid() };
-        var story = new Story { Title = "Space Story", Description = "Test", Owner = author, OwnerId = author.Id, PublishedAt = DateTime.UtcNow };
-        var secondStory = new Story { Title = "Opera Story", Description = "Test", Owner = author, OwnerId = author.Id, PublishedAt = DateTime.UtcNow };
+        CanonicalTag source = Tag.CreateCanonical("genre", null, "Sci Fi");
+        CanonicalTag secondSource = Tag.CreateCanonical("genre", null, "Space Opera");
+        CanonicalTag target = Tag.CreateCanonical("genre", null, "Science Fiction");
+        Author author = new() { Name = "Taxonomy Admin", UserId = Guid.NewGuid() };
+        Story story = new() { Title = "Space Story", Description = "Test", Owner = author, OwnerId = author.Id, PublishedAt = DateTime.UtcNow };
+        Story secondStory = new() { Title = "Opera Story", Description = "Test", Owner = author, OwnerId = author.Id, PublishedAt = DateTime.UtcNow };
         story.Tags.Add(source);
         secondStory.Tags.Add(secondSource);
         _context.AddRange(author, source, secondSource, target, story, secondStory);
         await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var principal = Principal(Guid.NewGuid());
-        var rename = new RenameCanonicalTag(_context, NullLogger<RenameCanonicalTag>.Instance);
-        var renamed = await rename.HandleAsync(
+        ClaimsPrincipal principal = Principal(Guid.NewGuid());
+        RenameCanonicalTag rename = new(_context, NullLogger<RenameCanonicalTag>.Instance);
+        Result<RenameCanonicalTag.RenameCanonicalTagResponse> renamed = await rename.HandleAsync(
             source.Id,
             new RenameCanonicalTag.RenameCanonicalTagBody("genre", null, "Speculative Fiction", "Clarify display name"),
             principal,
@@ -267,8 +275,8 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
         Assert.True(renamed.IsSuccess);
         Assert.Contains("genre:Sci Fi", renamed.Value.Synonyms);
 
-        var merge = new MergeCanonicalTags(_context, NullLogger<MergeCanonicalTags>.Instance);
-        var merged = await merge.HandleAsync(
+        MergeCanonicalTags merge = new(_context, NullLogger<MergeCanonicalTags>.Instance);
+        Result<MergeCanonicalTags.MergeCanonicalTagsResponse> merged = await merge.HandleAsync(
             new MergeCanonicalTags.MergeCanonicalTagsBody(
                 target.Id,
                 [source.Id.ToString(), secondSource.Id.ToString()],
@@ -280,7 +288,7 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
         Assert.Equal(2, merged.Value.MergedTagCount);
 
         _context.ChangeTracker.Clear();
-        var persistedTarget = await _context.Tags.OfType<CanonicalTag>()
+        CanonicalTag persistedTarget = await _context.Tags.OfType<CanonicalTag>()
             .Include(tag => tag.Synonyms)
             .Include(tag => tag.Works)
             .SingleAsync(tag => tag.Id == target.Id, TestContext.Current.CancellationToken);
@@ -293,44 +301,44 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
             tag => tag.Id == source.Id || tag.Id == secondSource.Id,
             TestContext.Current.CancellationToken));
 
-        var discovery = new ListPublishedStories(
+        ListPublishedStories discovery = new(
             _context,
             new PaginationService(Options.Create(new PaginationOptions())));
-        var result = await discovery.HandleAsync(
+        Result<PagedCollection<ListPublishedStories.ListPublishedStoriesItem>> result = await discovery.HandleAsync(
             new ListPublishedStories.ListPublishedStoriesQuery(TagKey: "genre:scifi"),
             TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(
             new[] { story.Id, secondStory.Id }.Order().ToArray(),
-            result.Value!.Data.Select(item => item.StoryId).ToArray().Order().ToArray());
+            result.Value.Data.Select(item => item.StoryId).ToArray().Order().ToArray());
     }
 
     [Fact]
     public async Task BulkMerge_RejectsInvalidSelectionsBeforeChangingTaxonomy()
     {
-        var source = Tag.CreateCanonical("genre", null, "Cyberpunk");
-        var target = Tag.CreateCanonical("genre", null, "Science Fiction");
+        CanonicalTag source = Tag.CreateCanonical("genre", null, "Cyberpunk");
+        CanonicalTag target = Tag.CreateCanonical("genre", null, "Science Fiction");
         _context.AddRange(source, target);
         await _context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var merge = new MergeCanonicalTags(_context, NullLogger<MergeCanonicalTags>.Instance);
-        var principal = Principal(Guid.NewGuid());
-        var duplicateSources = await merge.HandleAsync(
+        MergeCanonicalTags merge = new(_context, NullLogger<MergeCanonicalTags>.Instance);
+        ClaimsPrincipal principal = Principal(Guid.NewGuid());
+        Result<MergeCanonicalTags.MergeCanonicalTagsResponse> duplicateSources = await merge.HandleAsync(
             new MergeCanonicalTags.MergeCanonicalTagsBody(
                 target.Id,
                 [source.Id.ToString(), source.Id.ToString()],
                 "Duplicate selection"),
             principal,
             TestContext.Current.CancellationToken);
-        var canonicalIncludedAsSource = await merge.HandleAsync(
+        Result<MergeCanonicalTags.MergeCanonicalTagsResponse> canonicalIncludedAsSource = await merge.HandleAsync(
             new MergeCanonicalTags.MergeCanonicalTagsBody(
                 target.Id,
                 [target.Id.ToString()],
                 "Self merge"),
             principal,
             TestContext.Current.CancellationToken);
-        var malformedSource = await merge.HandleAsync(
+        Result<MergeCanonicalTags.MergeCanonicalTagsResponse> malformedSource = await merge.HandleAsync(
             new MergeCanonicalTags.MergeCanonicalTagsBody(
                 target.Id,
                 ["not-a-ulid"],
@@ -344,13 +352,20 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
         Assert.Equal(2, await _context.Tags.OfType<CanonicalTag>().CountAsync(TestContext.Current.CancellationToken));
     }
 
-    private static ClaimsPrincipal Principal(Guid userId) => new(new ClaimsIdentity(
+    private static ClaimsPrincipal Principal(Guid userId)
+    {
+        return new(new ClaimsIdentity(
         [new Claim(ClaimTypes.NameIdentifier, userId.ToString())],
         "Test"));
+    }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "xUnit1013:Public method should be marked as test", Justification = "This method implements IConfigureServices<T>.")]
-    public static void ConfigureServices(IServiceCollection services) => services
+    public static void ConfigureServices(IServiceCollection services)
+    {
+        services
         .AddKeyedTestFictionDbContext<TagTaxonomyIntegrationTests>(configurePendingModelWarning: false);
+    }
+
 
     public async ValueTask InitializeAsync()
     {
@@ -359,7 +374,12 @@ public sealed class TagTaxonomyIntegrationTests : BaseIntegrationTest, IConfigur
 
     protected override async ValueTask DisposeAsyncCore()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
+
         await _context.Database.CloseConnectionAsync();
         await _context.Database.EnsureDeletedAsync();
         await _context.DisposeAsync();

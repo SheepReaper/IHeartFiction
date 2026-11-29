@@ -12,8 +12,8 @@ public sealed class ViewPreferencesService(BrowserProtectedStorageService storag
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var persistedValue = await storage.GetAsync<bool?>(CompactViewStorageKey);
-        var nextValue = persistedValue ?? true;
+        bool? persistedValue = await storage.GetAsync<bool?>(CompactViewStorageKey);
+        bool nextValue = persistedValue ?? true;
 
         if (IsCompact == nextValue)
         {

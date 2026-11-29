@@ -47,32 +47,41 @@ internal sealed class GetOwnChapterContent(
         CancellationToken cancellationToken = default
     )
     {
-        var chapter = await context.Chapters
+        Chapter? chapter = await context.Chapters
             .Include(c => c.Story)
             .AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
-        if (chapter is null) return CommonErrors.Chapter.NotFound;
+        if (chapter is null)
+        {
+            return CommonErrors.Chapter.NotFound;
+        }
 
-        var story = chapter.Story;
 
-        if  (story is null){
+        Story? story = chapter.Story;
+
+        if (story is null)
+        {
             // Must be a book chapter or an error
-            var book = await context.Books
+            Book? book = await context.Books
                 .Include(b => b.Story)
                 .AsNoTracking()
                 .FirstOrDefaultAsync(b => b.Id == chapter.BookId, cancellationToken);
 
-            if (book is null || book.Story is null) return CommonErrors.Book.NotLinkedToStory;
+            if (book is null || book.Story is null)
+            {
+                return CommonErrors.Book.NotLinkedToStory;
+            }
+
 
             story = book.Story;
         }
 
-        var workBody = await workBodies.Find(wb => wb.Id == chapter.WorkBodyId).FirstOrDefaultAsync(cancellationToken);
+        WorkBody? workBody = await workBodies.Find(wb => wb.Id == chapter.WorkBodyId).FirstOrDefaultAsync(cancellationToken);
 
-        if (workBody is null) return CommonErrors.Chapter.NoContent;
-
-        return new GetOwnChapterContentResponse(
+        return workBody is null
+            ? (Result<GetOwnChapterContentResponse>)CommonErrors.Chapter.NoContent
+            : (Result<GetOwnChapterContentResponse>)new GetOwnChapterContentResponse(
             story.Id,
             story.Title,
             chapter.Id,
@@ -95,14 +104,14 @@ internal sealed class GetOwnChapterContent(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapGet("me/chapters/{id:ulid}/content", async (
+            return builder.MapGet("me/chapters/{id:ulid}/content", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] GetOwnChapterContentQuery query,
                 GetOwnChapterContent useCase,
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, cancellationToken);
+                Result<GetOwnChapterContentResponse> result = await useCase.HandleAsync(id, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetOwnChapterContent.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])

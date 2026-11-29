@@ -2,10 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using System.Security.Claims;
 
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.ModelBinding;
-using Microsoft.EntityFrameworkCore;
-
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Searching.Domain;
 using IHFiction.Data.Stories.Domain;
@@ -19,6 +16,10 @@ using IHFiction.SharedKernel.Pagination;
 using IHFiction.SharedKernel.Searching;
 using IHFiction.SharedKernel.Sorting;
 using IHFiction.SharedKernel.Validation;
+
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.EntityFrameworkCore;
 
 namespace IHFiction.FictionApi.Features.Authoring;
 
@@ -100,7 +101,8 @@ internal sealed class GetOwnStories(
             DateTime updatedAt, DateTime createdAt, bool isOwned, IEnumerable<string> collaboratorNames,
             IEnumerable<string> tags, bool hasCoverImage, bool hasContent, bool hasChapters, bool hasBooks, bool isValid)
             : this(id, title, description, publishedAt, isPublished, updatedAt, createdAt, isOwned, collaboratorNames,
-                tags, hasCoverImage, hasContent, hasChapters, hasBooks, isValid, 0, StoryCompletionStatus.InProgress.ToString()) { }
+                tags, hasCoverImage, hasContent, hasChapters, hasBooks, isValid, 0, StoryCompletionStatus.InProgress.ToString())
+        { }
     }
 
     public async Task<Result<PagedCollection<AuthorStoryItem>>> HandleAsync(
@@ -110,16 +112,20 @@ internal sealed class GetOwnStories(
         CancellationToken cancellationToken = default)
     {
         // Get the current author using the centralized authorization service
-        var authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
-        if (authorResult.IsFailure) return authorResult.DomainError;
+        Result<Author> authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
+        if (authorResult.IsFailure)
+        {
+            return authorResult.DomainError;
+        }
 
-        var author = authorResult.Value;
+
+        Author author = authorResult.Value;
 
         string[] requestTags = body.Tags?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
 
         IQueryable<Tag>? tags = requestTags.Length > 0 ? context.Tags.Where(t => requestTags.Any(rt => t.Value == rt)) : null;
 
-        var stories = context.Stories
+        IQueryable<Story> stories = context.Stories
             .Include(s => s.Owner)
             .Include(s => s.Authors)
             .Include(s => s.Tags)
@@ -137,7 +143,7 @@ internal sealed class GetOwnStories(
         stories = stories.ApplySort<Story, AuthorStoryItem>(query);
 
         // Execute paginated query using the centralized service
-        var page = await paginator.ExecutePagedQueryAsync(
+        PagedCollection<AuthorStoryItem> page = await paginator.ExecutePagedQueryAsync(
             stories.Select(s => new AuthorStoryItem(
                 s.Id,
                 s.Title,
@@ -177,7 +183,7 @@ internal sealed class GetOwnStories(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = (await useCase.HandleAsync(query, body ?? new(), claimsPrincipal, cancellationToken))
+                Result<LinkedPagedCollection<AuthorStoryItem>> result = (await useCase.HandleAsync(query, body ?? new(), claimsPrincipal, cancellationToken))
                     .WithLinks(
                         linker,
                         Name,

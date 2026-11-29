@@ -7,16 +7,20 @@ internal sealed class CustomFormatTypeResolver(CSharpGeneratorSettings settings)
 {
     public override string Resolve(JsonSchema schema, bool isNullable, string? typeNameHint)
     {
-        var actual = schema.ActualTypeSchema;
+        JsonSchema actual = schema.ActualTypeSchema;
 
-        if (actual.Type != JsonObjectType.String || actual.IsEnumeration)
-            return base.Resolve(schema, isNullable, typeNameHint);
+        return actual.Type != JsonObjectType.String || actual.IsEnumeration
+            ? base.Resolve(schema, isNullable, typeNameHint)
+            : ResolveStringFormat(actual.Format, schema, isNullable, typeNameHint);
+    }
 
-        return actual.Format switch
-        {
-            "objectid" => isNullable ? "MongoDB.Bson.ObjectId?" : "MongoDB.Bson.ObjectId",
-            "ulid" => isNullable ? "System.Ulid?" : "System.Ulid",
-            _ => base.Resolve(schema, isNullable, typeNameHint)
-        };
+    private string ResolveStringFormat(string? format, JsonSchema schema, bool isNullable, string? typeNameHint)
+    {
+        return format switch
+            {
+                "objectid" => isNullable ? "MongoDB.Bson.ObjectId?" : "MongoDB.Bson.ObjectId",
+                "ulid" => isNullable ? "System.Ulid?" : "System.Ulid",
+                _ => base.Resolve(schema, isNullable, typeNameHint)
+            };
     }
 }

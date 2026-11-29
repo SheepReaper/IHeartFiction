@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 using IHFiction.FictionApi.Extensions;
 using IHFiction.SharedKernel.Infrastructure;
 
@@ -24,8 +26,10 @@ internal static class ResponseMappingService
     /// </summary>
     public static IResult MapToHttpResult(Result result)
     {
-        return result.IsSuccess 
-            ? Results.Ok() 
+        return result.IsSuccess
+
+            ? Results.Ok()
+
             : MapErrorToHttpResult(result.DomainError);
     }
 
@@ -50,80 +54,104 @@ internal static class ResponseMappingService
             // Authentication and Authorization Errors
             "Author.NotRegistered" => Results.Forbid(),
 
-            "Author.NotFound" => Results.NotFound(new {
+            "Author.NotFound" => Results.NotFound(new
+            {
                 message = error.Description,
                 code = error.Code
             }),
-            
+
+
             "Auth.InsufficientPermissions" => Results.Forbid(),
-            
+
+
             "ClaimsPrincipal.MissingClaim" or "ClaimsPrincipal.UnparsableId" => Results.Forbid(),
-            
+
             // Authorization-specific errors with more context
+
             var code when code.EndsWith("NotAuthorized", StringComparison.Ordinal) => Results.Forbid(),
-            
+
             // Resource Not Found Errors
-            "Story.NotFound" => Results.NotFound(new {
+
+            "Story.NotFound" => Results.NotFound(new
+            {
                 message = "Story not found.",
                 code = error.Code
             }),
-            
-            "Chapter.NotFound" => Results.NotFound(new {
+
+
+            "Chapter.NotFound" => Results.NotFound(new
+            {
                 message = "Chapter not found.",
                 code = error.Code
             }),
-            
-            "General.NotFound" => Results.NotFound(new {
+
+
+            "General.NotFound" => Results.NotFound(new
+            {
                 message = error.Description,
                 code = error.Code
             }),
-            
+
             // Conflict Errors
-            var code when code.EndsWith(".TitleExists", StringComparison.Ordinal) => Results.Conflict(new {
+
+            var code when code.EndsWith(".TitleExists", StringComparison.Ordinal) => Results.Conflict(new
+            {
                 message = error.Description,
                 code = error.Code
             }),
-            
-            "Database.ConcurrencyConflict" => Results.InternalServerError(new {
+
+
+            "Database.ConcurrencyConflict" => Results.InternalServerError(new
+            {
                 message = error.Description,
                 code = error.Code
             }),
-            
-            var code when code.EndsWith(".AlreadyDeleted", StringComparison.Ordinal) => Results.Conflict(new {
+
+
+            var code when code.EndsWith(".AlreadyDeleted", StringComparison.Ordinal) => Results.Conflict(new
+            {
                 message = error.Description,
                 code = error.Code
             }),
 
             // Validation Errors (400 Bad Request)
-            var code when code.StartsWith("Validation.", StringComparison.Ordinal) => Results.BadRequest(new {
+            var code when code.StartsWith("Validation.", StringComparison.Ordinal) => Results.BadRequest(new
+            {
                 message = error.Description,
                 code = error.Code
             }),
 
-            var code when code.Contains(".Invalid", StringComparison.Ordinal) => Results.BadRequest(new {
+            var code when code.Contains(".Invalid", StringComparison.Ordinal) => Results.BadRequest(new
+            {
                 message = error.Description,
                 code = error.Code
             }),
-            
+
             // Database and Infrastructure Errors (500 Internal Server Error)
+
             "Database.SaveFailed" or "Database.ConnectionFailed" => Results.Problem(
                 statusCode: 500,
                 title: "Internal Server Error",
                 detail: error.Description,
                 type: error.Code),
-            
+
             // Content-related errors
-            "Content.NotFound" => Results.NotFound(new {
+
+            "Content.NotFound" => Results.NotFound(new
+            {
                 message = "Content not found.",
                 code = error.Code
             }),
-            
-            "Content.TooLarge" => Results.BadRequest(new {
+
+
+            "Content.TooLarge" => Results.BadRequest(new
+            {
                 message = error.Description,
                 code = error.Code
             }),
-            
+
             // Default fallback - use the extension method for unhandled cases
+
             _ => error.ToProblemDetailsResult()
         };
     }
@@ -143,7 +171,8 @@ internal static class ResponseMappingService
     /// </summary>
     public static IResult ValidationErrorResult(IEnumerable<string> errorMessages)
     {
-        var validationErrors = errorMessages.Select(msg => 
+        IEnumerable<ValidationResult> validationErrors = errorMessages.Select(static msg =>
+
             new System.ComponentModel.DataAnnotations.ValidationResult(msg));
         return ValidationErrorResult(validationErrors);
     }
@@ -154,8 +183,10 @@ internal static class ResponseMappingService
     /// </summary>
     public static IResult NoContentResult(Result result)
     {
-        return result.IsSuccess 
-            ? Results.NoContent() 
+        return result.IsSuccess
+
+            ? Results.NoContent()
+
             : MapErrorToHttpResult(result.DomainError);
     }
 }

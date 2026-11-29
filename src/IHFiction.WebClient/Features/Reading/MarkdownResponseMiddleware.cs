@@ -32,8 +32,8 @@ internal sealed class MarkdownResponseMiddleware(RequestDelegate next)
             return;
         }
 
-        var originalBody = context.Response.Body;
-        await using var bufferedBody = new MemoryStream();
+        Stream originalBody = context.Response.Body;
+        await using MemoryStream bufferedBody = new();
         context.Response.Body = bufferedBody;
         context.Items[MarkdownRequestNegotiator.HttpContextItemKey] = true;
 
@@ -50,9 +50,9 @@ internal sealed class MarkdownResponseMiddleware(RequestDelegate next)
                 return;
             }
 
-            using var reader = new StreamReader(bufferedBody, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
-            var html = await reader.ReadToEndAsync(context.RequestAborted);
-            var markdown = converter.Convert(html);
+            using StreamReader reader = new(bufferedBody, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+            string html = await reader.ReadToEndAsync(context.RequestAborted);
+            string? markdown = converter.Convert(html);
 
             if (markdown is null)
             {
@@ -74,16 +74,18 @@ internal sealed class MarkdownResponseMiddleware(RequestDelegate next)
         }
     }
 
-    private static bool IsHtml(string? contentType) =>
-        MediaTypeHeaderValue.TryParse(contentType, out var parsed)
+    private static bool IsHtml(string? contentType)
+    {
+        return MediaTypeHeaderValue.TryParse(contentType, out MediaTypeHeaderValue? parsed)
         && string.Equals(parsed.MediaType.Value, "text/html", StringComparison.OrdinalIgnoreCase);
+    }
+
 
     private static void MergeVary(IHeaderDictionary headers)
     {
-        var values = headers.Vary
-            .SelectMany(value => value?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [])
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        List<string> values = [.. headers.Vary
+            .SelectMany(static value => value?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [])
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
 
         if (values.Contains("*"))
         {
@@ -91,8 +93,11 @@ internal sealed class MarkdownResponseMiddleware(RequestDelegate next)
             return;
         }
 
-        if (!values.Any(value => value.Equals(HeaderNames.Accept, StringComparison.OrdinalIgnoreCase)))
+        if (!values.Any(static value => value.Equals(HeaderNames.Accept, StringComparison.OrdinalIgnoreCase)))
+        {
             values.Add(HeaderNames.Accept);
+        }
+
 
         headers.Vary = string.Join(", ", values);
     }

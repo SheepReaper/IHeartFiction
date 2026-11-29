@@ -4,8 +4,7 @@ public sealed class Profile
 {
     public string? Bio { get; set; }
 
-    private ICollection<SocialLink>? _socialLinks;
-    public ICollection<SocialLink> SocialLinks => _socialLinks ??= [];
+    public ICollection<SocialLink> SocialLinks { get; } = [];
 }
 
 public sealed class SocialLink

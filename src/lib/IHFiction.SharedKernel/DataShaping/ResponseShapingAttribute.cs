@@ -9,7 +9,7 @@ public abstract class ResponseShapingAttribute(Type type) : ValidationAttribute
 
     protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
     {
-        return DataShapingService.TryValidate(type, value, out var errors)
+        return DataShapingService.TryValidate(type, value, out ValidationResult? errors)
             ? ValidationResult.Success
             : errors;
     }

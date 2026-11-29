@@ -1,6 +1,6 @@
+using IHFiction.ServiceDefaults;
 using IHFiction.WebClient.Extensions;
-
-var builder = WebApplication.CreateBuilder(args);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 // Add Aspire service defaults (must be first)
 builder.AddServiceDefaults();
@@ -12,7 +12,7 @@ builder.AddPersistenceServices();
 builder.AddSecurityServices();
 builder.AddApplicationServices();
 
-var app = builder.Build();
+WebApplication app = builder.Build();
 
 // Configure the HTTP request pipeline
 app.UseWebClientPipeline(builder.Configuration);

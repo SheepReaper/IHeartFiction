@@ -47,7 +47,7 @@ public static class TagRouteSpec
             return false;
         }
 
-        var rawTokens = specification.Split([',', '+'], StringSplitOptions.TrimEntries);
+        string[] rawTokens = specification.Split([',', '+'], StringSplitOptions.TrimEntries);
         if (rawTokens.Length > MaxTags)
         {
             error = TagRouteSpecError.TooManyTags;
@@ -60,10 +60,10 @@ public static class TagRouteSpec
             return false;
         }
 
-        var parsed = new List<TagRouteToken>(rawTokens.Length);
-        foreach (var rawToken in rawTokens)
+        List<TagRouteToken> parsed = [with(rawTokens.Length)];
+        foreach (string rawToken in rawTokens)
         {
-            if (!TryParseToken(rawToken, out var token))
+            if (!TryParseToken(rawToken, out TagRouteToken? token))
             {
                 error = TagRouteSpecError.InvalidFormat;
                 return false;
@@ -90,11 +90,11 @@ public static class TagRouteSpec
             return $"id:{LowerAscii(tagId.ToString())}";
         }
 
-        var components = string.IsNullOrWhiteSpace(subcategory)
-            ? new[] { category, value }
+        string[] components = string.IsNullOrWhiteSpace(subcategory)
+            ? [category, value]
             : [category, subcategory, value];
 
-        var slugs = components.Select(SlugifyAscii).ToArray();
+        string[] slugs = [.. components.Select(SlugifyAscii)];
         return slugs.Any(string.IsNullOrEmpty)
             ? $"id:{LowerAscii(tagId.ToString())}"
             : string.Join(':', slugs);
@@ -104,19 +104,29 @@ public static class TagRouteSpec
     {
         ArgumentNullException.ThrowIfNull(value);
 
-        var builder = new StringBuilder(value.Length);
-        var needsSeparator = false;
-        foreach (var character in value)
+        StringBuilder builder = new(value.Length);
+        bool needsSeparator = false;
+        foreach (char character in value)
         {
             if (character is >= 'A' and <= 'Z')
             {
-                if (needsSeparator && builder.Length > 0) builder.Append('-');
+                if (needsSeparator && builder.Length > 0)
+                {
+                    builder.Append('-');
+                }
+
+
                 builder.Append(char.ToLowerInvariant(character));
                 needsSeparator = false;
             }
-            else if (character is >= 'a' and <= 'z' or >= '0' and <= '9')
+            else if (character is (>= 'a' and <= 'z') or (>= '0' and <= '9'))
             {
-                if (needsSeparator && builder.Length > 0) builder.Append('-');
+                if (needsSeparator && builder.Length > 0)
+                {
+                    builder.Append('-');
+                }
+
+
                 builder.Append(character);
                 needsSeparator = false;
             }
@@ -129,45 +139,73 @@ public static class TagRouteSpec
         return builder.ToString();
     }
 
-    public static string NormalizeIdentityComponent(string value) => string.Concat(
+    public static string NormalizeIdentityComponent(string value)
+    {
+        return string.Concat(
         value.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant));
+    }
 
-    public static string BuildCanonicalSpec(IEnumerable<string> routeTokens) => string.Join(',', routeTokens
+    public static string BuildCanonicalSpec(IEnumerable<string> routeTokens)
+    {
+        return string.Join(',', routeTokens
         .Distinct(StringComparer.Ordinal)
-        .OrderBy(token => token, StringComparer.Ordinal));
+        .OrderBy(static token => token, StringComparer.Ordinal));
+    }
 
-    public static string BuildPath(string canonicalSpec) => $"/tags/{canonicalSpec}";
+    public static string BuildPath(string canonicalSpec)
+    {
+        return $"/tags/{canonicalSpec}";
+    }
+
 
     private static bool TryParseToken(string rawToken, out TagRouteToken token)
     {
         token = default!;
-        var parts = rawToken.Split(':', StringSplitOptions.TrimEntries);
-        if (parts.Length is < 1 or > 3 || parts.Any(string.IsNullOrWhiteSpace)) return false;
+        string[] parts = rawToken.Split(':', StringSplitOptions.TrimEntries);
+        if (parts.Length is < 1 or > 3 || parts.Any(string.IsNullOrWhiteSpace))
+        {
+            return false;
+        }
+
 
         if (parts.Length == 2
             && string.Equals(parts[0], "id", StringComparison.OrdinalIgnoreCase))
         {
-            if (!Ulid.TryParse(parts[1], out var id)) return false;
+            if (!Ulid.TryParse(parts[1], out Ulid id))
+            {
+                return false;
+            }
+
+
             token = new(rawToken, true, id, true, "id", null, parts[1], null, LowerAscii(parts[1]));
             return true;
         }
 
         if (parts.Length == 1)
         {
-            var normalizedValue = NormalizeIdentityComponent(parts[0]);
-            if (string.IsNullOrEmpty(normalizedValue)) return false;
+            string normalizedValue = NormalizeIdentityComponent(parts[0]);
+            if (string.IsNullOrEmpty(normalizedValue))
+            {
+                return false;
+            }
+
+
             token = new(rawToken, false, null, false, null, null, parts[0], null, normalizedValue);
             return true;
         }
 
-        var category = parts[0];
-        var subcategory = parts.Length == 3 ? parts[1] : null;
-        var value = parts[^1];
-        var normalizedComponents = string.IsNullOrWhiteSpace(subcategory)
-            ? new[] { NormalizeIdentityComponent(category), NormalizeIdentityComponent(value) }
+        string category = parts[0];
+        string? subcategory = parts.Length == 3 ? parts[1] : null;
+        string value = parts[^1];
+        string[] normalizedComponents = string.IsNullOrWhiteSpace(subcategory)
+            ? [NormalizeIdentityComponent(category), NormalizeIdentityComponent(value)]
             : [NormalizeIdentityComponent(category), NormalizeIdentityComponent(subcategory), NormalizeIdentityComponent(value)];
 
-        if (normalizedComponents.Any(string.IsNullOrEmpty)) return false;
+        if (normalizedComponents.Any(string.IsNullOrEmpty))
+        {
+            return false;
+        }
+
 
         token = new(
             rawToken,
@@ -182,7 +220,15 @@ public static class TagRouteSpec
         return true;
     }
 
-    private static bool IsAscii(string value) => value.All(character => character <= 0x7f);
+    private static bool IsAscii(string value)
+    {
+        return value.All(static character => character <= 0x7f);
+    }
 
-    private static string LowerAscii(string value) => new(value.Select(char.ToLowerInvariant).ToArray());
+
+    private static string LowerAscii(string value)
+    {
+        return new([.. value.Select(char.ToLowerInvariant)]);
+    }
+
 }

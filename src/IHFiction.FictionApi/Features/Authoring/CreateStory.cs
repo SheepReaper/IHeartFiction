@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
@@ -96,25 +97,34 @@ internal sealed class CreateStory(
         CancellationToken cancellationToken = default)
     {
         // Get the current author using the centralized authorization service
-        var authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
-        if (authorResult.IsFailure) return authorResult.DomainError;
+        Result<Author> authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
+        if (authorResult.IsFailure)
+        {
+            return authorResult.DomainError;
+        }
 
-        var author = authorResult.Value;
+
+        Author author = authorResult.Value;
 
         // Sanitize input using the centralized service
-        var sanitizedTitle = InputSanitizationService.SanitizeTitle(body.Title);
-        var sanitizedDescription = InputSanitizationService.SanitizeDescription(body.Description);
+        string sanitizedTitle = InputSanitizationService.SanitizeTitle(body.Title);
+        string sanitizedDescription = InputSanitizationService.SanitizeDescription(body.Description);
 
         // Check if author already has a story with this title
-        var existingStory = await context.Stories
+        Story? existingStory = await context.Stories
             .Where(s => s.OwnerId == author.Id && s.Title == sanitizedTitle)
             .FirstOrDefaultAsync(cancellationToken);
 
         if (existingStory is not null)
+        {
+
             return Errors.TitleExists;
+        }
 
         // Create the new story
-        var story = new Story
+
+        Story story = new()
+
         {
             Title = sanitizedTitle,
             Description = sanitizedDescription,
@@ -125,7 +135,7 @@ internal sealed class CreateStory(
 
         if (body.StoryType == StoryType.SingleBody)
         {
-            var workBody = new WorkBody() { Content = string.Empty };
+            WorkBody workBody = new() { Content = string.Empty };
             await workBodies.InsertOneAsync(workBody, cancellationToken: cancellationToken);
             story.WorkBodyId = workBody.Id;
         }
@@ -163,7 +173,7 @@ internal sealed class CreateStory(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(body, claimsPrincipal, cancellationToken);
+                Result<CreateStoryResponse> result = await useCase.HandleAsync(body, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(created => [

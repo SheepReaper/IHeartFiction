@@ -23,13 +23,13 @@ public sealed class MongoDbFixture : IAsyncLifetime
                 .Build();
 
             // Start container with timeout
-            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            using CancellationTokenSource cts = new(TimeSpan.FromMinutes(2));
             await _container.StartAsync(cts.Token);
 
             ConnectionString = _container.GetConnectionString();
 
             // Configure client with reasonable timeouts
-            var clientSettings = MongoClientSettings.FromConnectionString(ConnectionString);
+            MongoClientSettings clientSettings = MongoClientSettings.FromConnectionString(ConnectionString);
             clientSettings.ServerSelectionTimeout = TimeSpan.FromSeconds(5);
             clientSettings.ConnectTimeout = TimeSpan.FromSeconds(5);
             clientSettings.SocketTimeout = TimeSpan.FromSeconds(5);
@@ -37,14 +37,14 @@ public sealed class MongoDbFixture : IAsyncLifetime
             Client = new MongoClient(clientSettings);
 
             // Test the connection with retry logic
-            var retryCount = 3;
-            var connected = false;
+            int retryCount = 3;
+            bool connected = false;
 
             for (int i = 0; i < retryCount && !connected; i++)
             {
                 try
                 {
-                    using var pingCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    using CancellationTokenSource pingCts = new(TimeSpan.FromSeconds(10));
                     await Client.GetDatabase("test").RunCommandAsync<object>("{ ping: 1 }", cancellationToken: pingCts.Token);
                     connected = true;
                 }

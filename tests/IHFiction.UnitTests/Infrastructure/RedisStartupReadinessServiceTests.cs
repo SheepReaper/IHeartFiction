@@ -9,7 +9,7 @@ public sealed class RedisStartupReadinessServiceTests
     [Fact]
     public async Task WaitUntilAvailableRetriesTransientConnectionFailures()
     {
-        var attempts = 0;
+        int attempts = 0;
 
         await RedisStartupReadinessService.WaitUntilAvailableAsync(
             () =>

@@ -12,7 +12,7 @@ public class EndpointRegistrationGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         // Find all classes that implement IEndpoint
-        var endpointClasses = context.SyntaxProvider
+        IncrementalValueProvider<ImmutableArray<ClassInfo>> endpointClasses = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (s, _) => IsClassDeclaration(s),
                 transform: static (ctx, _) => GetClassDeclaration(ctx))
@@ -21,7 +21,7 @@ public class EndpointRegistrationGenerator : IIncrementalGenerator
             .Collect();
 
         // Find all classes that implement IUseCase
-        var useCaseClasses = context.SyntaxProvider
+        IncrementalValueProvider<ImmutableArray<UseCaseInfo>> useCaseClasses = context.SyntaxProvider
             .CreateSyntaxProvider(
                 predicate: static (s, _) => IsClassDeclaration(s),
                 transform: static (ctx, _) => GetUseCaseDeclaration(ctx))
@@ -30,7 +30,7 @@ public class EndpointRegistrationGenerator : IIncrementalGenerator
             .Collect();
 
         // Combine both collections and generate the registration code
-        var combined = endpointClasses
+        IncrementalValueProvider<(ImmutableArray<ClassInfo> Endpoints, ImmutableArray<UseCaseInfo> UseCases)> combined = endpointClasses
             .Combine(useCaseClasses)
             .Select(static (x, _) => (Endpoints: x.Left, UseCases: x.Right));
 
@@ -41,53 +41,72 @@ public class EndpointRegistrationGenerator : IIncrementalGenerator
     {
         // Be very specific - only look for nested classes named "Endpoint" or top-level classes with interfaces
         if (node is not ClassDeclarationSyntax { BaseList: not null } cls)
+        {
             return false;
+        }
 
         // Check if it's a nested class named "Endpoint" (our endpoint pattern)
+
         if (cls.Identifier.ValueText == "Endpoint" && cls.Parent is ClassDeclarationSyntax)
+        {
+
             return true;
+        }
 
         // Check if it's a top-level class that might implement IUseCase
-        if (cls.Parent is not ClassDeclarationSyntax)
-            return true;
 
-        return false;
+        return cls.Parent is not ClassDeclarationSyntax;
     }
 
     private static ClassInfo? GetClassDeclaration(GeneratorSyntaxContext context)
     {
-        var classDeclaration = (ClassDeclarationSyntax)context.Node;
+        ClassDeclarationSyntax classDeclaration = (ClassDeclarationSyntax)context.Node;
 
         if (classDeclaration.BaseList is null)
+        {
             return null;
+        }
 
-        var semanticModel = context.SemanticModel;
-        var classSymbol = semanticModel.GetDeclaredSymbol(classDeclaration) as INamedTypeSymbol;
+
+        SemanticModel semanticModel = context.SemanticModel;
+        INamedTypeSymbol? classSymbol = semanticModel.GetDeclaredSymbol(classDeclaration) as INamedTypeSymbol;
 
         if (classSymbol is null)
+        {
             return null;
+        }
 
         // Skip abstract or interface classes
+
         if (classSymbol.IsAbstract || classSymbol.TypeKind == TypeKind.Interface)
+        {
             return null;
+        }
 
         // Only process classes in the IHFiction.FictionApi namespace
-        var containingNamespace = classSymbol.ContainingNamespace?.ToDisplayString();
+
+        string? containingNamespace = classSymbol.ContainingNamespace?.ToDisplayString();
         if (containingNamespace is null || !containingNamespace.StartsWith("IHFiction.FictionApi", StringComparison.Ordinal))
+        {
             return null;
+        }
 
         // Check if it implements IEndpoint
-        var implementsIEndpoint = classSymbol.AllInterfaces
-            .Any(i => i.Name == "IEndpoint" && i.ContainingNamespace?.ToDisplayString() == "IHFiction.FictionApi.Infrastructure");
+
+        bool implementsIEndpoint = classSymbol.AllInterfaces
+            .Any(static i => i.Name == "IEndpoint" && i.ContainingNamespace?.ToDisplayString() == "IHFiction.FictionApi.Infrastructure");
 
         if (!implementsIEndpoint)
+        {
+
             return null;
+        }
 
         // Ensure this is a nested class named "Endpoint"
-        if (classSymbol.Name != "Endpoint" || classSymbol.ContainingType is null)
-            return null;
 
-        return new ClassInfo(
+        return classSymbol.Name != "Endpoint" || classSymbol.ContainingType is null
+            ? null
+            : new ClassInfo(
             classSymbol.Name,
             classSymbol.ToDisplayString(),
             containingNamespace
@@ -96,38 +115,53 @@ public class EndpointRegistrationGenerator : IIncrementalGenerator
 
     private static UseCaseInfo? GetUseCaseDeclaration(GeneratorSyntaxContext context)
     {
-        var classDeclaration = (ClassDeclarationSyntax)context.Node;
+        ClassDeclarationSyntax classDeclaration = (ClassDeclarationSyntax)context.Node;
 
         if (classDeclaration.BaseList is null)
+        {
             return null;
+        }
 
-        var semanticModel = context.SemanticModel;
-        var classSymbol = semanticModel.GetDeclaredSymbol(classDeclaration) as INamedTypeSymbol;
+
+        SemanticModel semanticModel = context.SemanticModel;
+        INamedTypeSymbol? classSymbol = semanticModel.GetDeclaredSymbol(classDeclaration) as INamedTypeSymbol;
 
         if (classSymbol is null)
+        {
             return null;
+        }
 
         // Skip abstract or interface classes
+
         if (classSymbol.IsAbstract || classSymbol.TypeKind == TypeKind.Interface)
+        {
             return null;
+        }
 
         // Only process classes in the IHFiction.FictionApi namespace
-        var containingNamespace = classSymbol.ContainingNamespace?.ToDisplayString();
+
+        string? containingNamespace = classSymbol.ContainingNamespace?.ToDisplayString();
         if (containingNamespace is null || !containingNamespace.StartsWith("IHFiction.FictionApi", StringComparison.Ordinal))
+        {
             return null;
+        }
 
         // Check if it implements IUseCase
-        var implementsIUseCase = classSymbol.AllInterfaces
-            .Any(i => i.Name == "IUseCase" && i.ContainingNamespace?.ToDisplayString() == "IHFiction.FictionApi.Infrastructure");
+
+        bool implementsIUseCase = classSymbol.AllInterfaces
+            .Any(static i => i.Name == "IUseCase" && i.ContainingNamespace?.ToDisplayString() == "IHFiction.FictionApi.Infrastructure");
 
         if (!implementsIUseCase)
+        {
+
             return null;
+        }
 
         // Skip nested classes (UseCase classes should be top-level)
-        if (classSymbol.ContainingType is not null)
-            return null;
 
-        return new UseCaseInfo(
+        return classSymbol.ContainingType is not null
+            ? null
+            : new UseCaseInfo(
             classSymbol.Name,
             classSymbol.ToDisplayString(),
             containingNamespace
@@ -137,15 +171,18 @@ public class EndpointRegistrationGenerator : IIncrementalGenerator
     private static void Execute(SourceProductionContext context, ImmutableArray<ClassInfo> endpoints, ImmutableArray<UseCaseInfo> useCases)
     {
         if (endpoints.IsEmpty && useCases.IsEmpty)
+        {
             return;
+        }
 
-        var source = GenerateRegistrationCode(endpoints, useCases);
+
+        string source = GenerateRegistrationCode(endpoints, useCases);
         context.AddSource("EndpointRegistration.g.cs", source);
     }
 
     private static string GenerateRegistrationCode(ImmutableArray<ClassInfo> endpoints, ImmutableArray<UseCaseInfo> useCases)
     {
-        var sb = new StringBuilder();
+        StringBuilder sb = new();
 
         sb.AppendLine("// <auto-generated />");
         sb.AppendLine("#nullable enable");
@@ -156,13 +193,13 @@ public class EndpointRegistrationGenerator : IIncrementalGenerator
         sb.AppendLine();
 
         // Add using statements for all namespaces
-        var allNamespaces = endpoints.Select(e => e.Namespace)
-            .Concat(useCases.Select(u => u.Namespace))
-            .Where(ns => !string.IsNullOrEmpty(ns))
+        IOrderedEnumerable<string> allNamespaces = endpoints.Select(static e => e.Namespace)
+            .Concat(useCases.Select(static u => u.Namespace))
+            .Where(static ns => !string.IsNullOrEmpty(ns))
             .Distinct()
-            .OrderBy(ns => ns);
+            .OrderBy(static ns => ns);
 
-        foreach (var ns in allNamespaces)
+        foreach (string ns in allNamespaces)
         {
             sb.AppendLine($"using {ns};");
         }
@@ -180,10 +217,10 @@ public class EndpointRegistrationGenerator : IIncrementalGenerator
         sb.AppendLine("    /// </summary>");
         sb.AppendLine("    /// <param name=\"services\">The service collection to add endpoints to.</param>");
         sb.AppendLine("    /// <returns>The service collection for method chaining.</returns>");
-        sb.AppendLine("    static partial void AddGeneratedEndpoints(this IServiceCollection services)");
+        sb.AppendLine("    private static partial void AddGeneratedEndpoints(IServiceCollection services)");
         sb.AppendLine("    {");
 
-        foreach (var endpoint in endpoints.OrderBy(e => e.FullName))
+        foreach (ClassInfo? endpoint in endpoints.OrderBy(static e => e.FullName))
         {
             sb.AppendLine($"        services.TryAddEnumerable(ServiceDescriptor.Transient<IEndpoint, {endpoint.FullName}>());");
         }
@@ -199,10 +236,10 @@ public class EndpointRegistrationGenerator : IIncrementalGenerator
         sb.AppendLine("    /// </summary>");
         sb.AppendLine("    /// <param name=\"services\">The service collection to add use cases to.</param>");
         sb.AppendLine("    /// <returns>The service collection for method chaining.</returns>");
-        sb.AppendLine("    static partial void AddGeneratedUseCases(this IServiceCollection services)");
+        sb.AppendLine("    private static partial void AddGeneratedUseCases(IServiceCollection services)");
         sb.AppendLine("    {");
 
-        foreach (var useCase in useCases.OrderBy(u => u.FullName))
+        foreach (UseCaseInfo? useCase in useCases.OrderBy(static u => u.FullName))
         {
             sb.AppendLine($"        services.AddScoped<{useCase.FullName}>();");
         }

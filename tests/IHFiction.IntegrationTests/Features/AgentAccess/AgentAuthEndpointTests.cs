@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 using IHFiction.FictionApi.Features.AgentAccess;
@@ -24,16 +23,16 @@ public sealed class AgentAuthEndpointTests(IntegrationTestWebAppFactory factory)
     [InlineData("/.well-known/jwks.json")]
     public async Task Discovery_PreservesReadOnlyMetadataAndPublicKeys(string path)
     {
-        using var response = await _client.GetAsync(path, TestContext.Current.CancellationToken);
+        using HttpResponseMessage response = await _client.GetAsync(path, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        var root = document.RootElement;
-        var issuer = factory.Services.GetRequiredService<IOptions<AgentAuthOptions>>().Value.Issuer!.AbsoluteUri.TrimEnd('/');
+        using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        JsonElement root = document.RootElement;
+        string issuer = factory.Services.GetRequiredService<IOptions<AgentAuthOptions>>().Value.Issuer!.AbsoluteUri.TrimEnd('/');
         if (path.EndsWith("oauth-protected-resource", StringComparison.Ordinal))
         {
-            var resource = factory.Services.GetRequiredService<IOptions<BaseUrlOptions>>().Value.BaseUrl!.AbsoluteUri.TrimEnd('/');
+            string resource = factory.Services.GetRequiredService<IOptions<BaseUrlOptions>>().Value.BaseUrl!.AbsoluteUri.TrimEnd('/');
             Assert.Equal(resource, root.GetProperty("resource").GetString());
             Assert.Equal(issuer, Assert.Single(root.GetProperty("authorization_servers").EnumerateArray()).GetString());
             Assert.Equal(["agent.read", "profile.read"], root.GetProperty("scopes_supported").EnumerateArray().Select(scope => scope.GetString()));
@@ -48,7 +47,7 @@ public sealed class AgentAuthEndpointTests(IntegrationTestWebAppFactory factory)
         }
         else
         {
-            var keys = root.GetProperty("keys").EnumerateArray().ToArray();
+            JsonElement[] keys = [.. root.GetProperty("keys").EnumerateArray()];
             Assert.NotEmpty(keys);
             Assert.All(keys, key =>
             {
@@ -64,26 +63,32 @@ public sealed class AgentAuthEndpointTests(IntegrationTestWebAppFactory factory)
     [InlineData("/auth.md")]
     public async Task Discovery_HeadPreservesEmptySuccessfulResponse(string path)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Head, path);
-        using var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+        using HttpRequestMessage request = new(HttpMethod.Head, path);
+        using HttpResponseMessage response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Empty(await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
         if (path.EndsWith("oauth-protected-resource", StringComparison.Ordinal))
+        {
             Assert.Contains("rel=\"oauth-protected-resource\"", Assert.Single(response.Headers.GetValues("Link")), StringComparison.Ordinal);
+        }
+
         if (path == "/auth.md")
+        {
             Assert.Equal("text/markdown", response.Content.Headers.ContentType?.MediaType);
+        }
+
     }
 
     [Fact]
     public async Task RegisterIdentity_RejectsUnsupportedTypeWithProtocolError()
     {
-        using var response = await _client.PostAsJsonAsync("/agent/identity",
+        using HttpResponseMessage response = await _client.PostAsJsonAsync("/agent/identity",
             new { type = "unsupported", assertion_type = "unsupported", assertion = "invalid" },
             TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal("invalid_request", document.RootElement.GetProperty("error").GetString());
         Assert.Equal("Only identity_assertion registration is supported.", document.RootElement.GetProperty("error_description").GetString());
     }
@@ -91,12 +96,12 @@ public sealed class AgentAuthEndpointTests(IntegrationTestWebAppFactory factory)
     [Fact]
     public async Task ConfirmClaim_RequiresBearerAuthentication()
     {
-        using var response = await _client.PostAsJsonAsync("/agent/identity/claim/confirm",
+        using HttpResponseMessage response = await _client.PostAsJsonAsync("/agent/identity/claim/confirm",
             new { userCode = "123456" }, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        var endpoint = FindEndpoint("/agent/identity/claim/confirm");
-        Assert.Contains(endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(), policy => policy.AuthenticationSchemes == "Bearer");
+        RouteEndpoint endpoint = FindEndpoint("/agent/identity/claim/confirm");
+        Assert.Contains(endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(), static policy => policy.AuthenticationSchemes == "Bearer");
     }
 
     [Theory]
@@ -119,7 +124,11 @@ public sealed class AgentAuthEndpointTests(IntegrationTestWebAppFactory factory)
         Assert.False(FindEndpoint(path).Metadata.GetMetadata<IAntiforgeryMetadata>()?.RequiresValidation);
     }
 
-    private RouteEndpoint FindEndpoint(string path) => Assert.Single(
+    private RouteEndpoint FindEndpoint(string path)
+    {
+        return Assert.Single(
         factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>(),
         endpoint => endpoint.RoutePattern.RawText == path);
+    }
+
 }

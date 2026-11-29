@@ -5,6 +5,7 @@ using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Features.Discovery;
+using IHFiction.SharedKernel.Infrastructure;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,10 +33,10 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
     public async Task HandleAsync_WithMinimumUlid_HandlesCorrectly()
     {
         // Arrange
-        var minUlid = Ulid.MinValue;
+        Ulid minUlid = Ulid.MinValue;
 
         // Act
-        var result = await _useCase.HandleAsync(minUlid, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(minUlid, TestContext.Current.CancellationToken);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -46,10 +47,10 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
     public async Task HandleAsync_WithMaximumUlid_HandlesCorrectly()
     {
         // Arrange
-        var maxUlid = Ulid.MaxValue;
+        Ulid maxUlid = Ulid.MaxValue;
 
         // Act
-        var result = await _useCase.HandleAsync(maxUlid, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(maxUlid, TestContext.Current.CancellationToken);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -60,8 +61,9 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
     public async Task HandleAsync_WithVeryLongAuthorName_HandlesCorrectly()
     {
         // Arrange
-        var veryLongName = new string('A', 1000); // Very long name
-        var author = new Author
+        string veryLongName = new('A', 1000); // Very long name
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = veryLongName,
@@ -73,12 +75,12 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.Name.Should().Be(veryLongName);
     }
 
@@ -86,8 +88,9 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
     public async Task HandleAsync_WithVeryLongBio_HandlesCorrectly()
     {
         // Arrange
-        var veryLongBio = new string('B', 10000); // Very long bio
-        var author = new Author
+        string veryLongBio = new('B', 10000); // Very long bio
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Author",
@@ -99,12 +102,12 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.Profile.Bio.Should().Be(veryLongBio);
     }
 
@@ -112,8 +115,9 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
     public async Task HandleAsync_WithSpecialCharactersInName_HandlesCorrectly()
     {
         // Arrange
-        var nameWithSpecialChars = "Author with émojis 🎭 and symbols @#$%^&*()";
-        var author = new Author
+        string nameWithSpecialChars = "Author with émojis 🎭 and symbols @#$%^&*()";
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = nameWithSpecialChars,
@@ -125,12 +129,12 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.Name.Should().Be(nameWithSpecialChars);
     }
 
@@ -138,8 +142,9 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
     public async Task HandleAsync_WithSpecialCharactersInBio_HandlesCorrectly()
     {
         // Arrange
-        var bioWithSpecialChars = "Bio with émojis 📚, newlines\n\r, tabs\t, and symbols <>&\"'";
-        var author = new Author
+        string bioWithSpecialChars = "Bio with émojis 📚, newlines\n\r, tabs\t, and symbols <>&\"'";
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Author",
@@ -151,12 +156,12 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.Profile.Bio.Should().Be(bioWithSpecialChars);
     }
 
@@ -164,8 +169,9 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
     public async Task HandleAsync_WithAutomaticTimestamp_SetsCurrentTime()
     {
         // Arrange
-        var beforeSave = DateTime.UtcNow;
-        var author = new Author
+        DateTime beforeSave = DateTime.UtcNow;
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Test Author",
@@ -175,15 +181,15 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
 
         _dbContext.Authors.Add(author);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var afterSave = DateTime.UtcNow;
+        DateTime afterSave = DateTime.UtcNow;
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.UpdatedAt.Should().BeAfter(beforeSave);
         response.UpdatedAt.Should().BeBefore(afterSave);
     }
@@ -192,7 +198,8 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
     public async Task HandleAsync_WithInterceptorManagedTimestamp_ReflectsActualSaveTime()
     {
         // Arrange
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Interceptor Test Author",
@@ -200,18 +207,18 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
             // Note: UpdatedAt is automatically managed by the interceptor
         };
 
-        var beforeSave = DateTime.UtcNow;
+        DateTime beforeSave = DateTime.UtcNow;
         _dbContext.Authors.Add(author);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var afterSave = DateTime.UtcNow;
+        DateTime afterSave = DateTime.UtcNow;
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         // Verify the timestamp is within the expected range (set by interceptor)
         response.UpdatedAt.Should().BeOnOrAfter(beforeSave);
         response.UpdatedAt.Should().BeOnOrBefore(afterSave);
@@ -221,9 +228,10 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
     public async Task HandleAsync_WithDeletedAtBeforeUpdatedAt_ReturnsNull()
     {
         // Arrange
-        var updatedAt = DateTime.UtcNow;
-        var deletedAt = updatedAt.AddDays(-1); // Deleted before last update (unusual but possible)
-        var author = new Author
+        DateTime updatedAt = DateTime.UtcNow;
+        DateTime deletedAt = updatedAt.AddDays(-1); // Deleted before last update (unusual but possible)
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Inconsistent Author",
@@ -236,7 +244,7 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -247,7 +255,8 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
     public async Task HandleAsync_WithLargeNumberOfWorks_HandlesCorrectly()
     {
         // Arrange
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Prolific Author",
@@ -258,7 +267,8 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
         // Create a large number of works (reduced for performance)
         for (int i = 0; i < 100; i++)
         {
-            var work = new Story
+            Story work = new()
+
             {
                 Title = $"Work {i:D3}",
                 Description = $"Description for work {i:D3}",
@@ -273,23 +283,24 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
-        var works = response.PublishedStories;
+        GetAuthor.GetAuthorResponse response = result.Value!;
+        IEnumerable<GetAuthor.AuthorWorkItem> works = response.PublishedStories;
         works.Should().HaveCount(100);
-        works.Should().Contain(w => w.Title == "Work 000");
-        works.Should().Contain(w => w.Title == "Work 099");
+        works.Should().Contain(static w => w.Title == "Work 000");
+        works.Should().Contain(static w => w.Title == "Work 099");
     }
 
     [Fact]
     public async Task HandleAsync_WithWorksHavingSpecialCharacters_HandlesCorrectly()
     {
         // Arrange
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Special Author",
@@ -297,18 +308,19 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
             Profile = new Profile { Bio = "Bio" }
         };
 
-        var workTitles = new[]
-        {
+        string[] workTitles =
+        [
             "Work with émojis 📖",
             "Work with symbols @#$%",
             "Work with quotes \"'",
             "Work with newlines\n\r",
             "Work with tabs\t\t"
-        };
+        ];
 
-        foreach (var title in workTitles)
+        foreach (string? title in workTitles)
         {
-            var work = new Story
+            Story work = new()
+
             {
                 Title = title,
                 Description = $"Description for {title}",
@@ -323,24 +335,25 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
-        var works2 = response.PublishedStories;
+        GetAuthor.GetAuthorResponse response = result.Value!;
+        IEnumerable<GetAuthor.AuthorWorkItem> works2 = response.PublishedStories;
         works2.Should().HaveCount(5);
-        works2.Should().Contain(w => w.Title == "Work with émojis 📖");
-        works2.Should().Contain(w => w.Title == "Work with symbols @#$%");
+        works2.Should().Contain(static w => w.Title == "Work with émojis 📖");
+        works2.Should().Contain(static w => w.Title == "Work with symbols @#$%");
     }
 
     [Fact]
     public async Task HandleAsync_WithEmptyGuid_HandlesCorrectly()
     {
         // Arrange
-        var emptyGuid = Guid.Empty;
-        var author = new Author
+        Guid emptyGuid = Guid.Empty;
+        Author author = new()
+
         {
             UserId = emptyGuid,
             Name = "Author with Empty GUID",
@@ -352,12 +365,12 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.UserId.Should().Be(emptyGuid);
     }
 
@@ -365,8 +378,9 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
     public async Task HandleAsync_WithWhitespaceOnlyBio_HandlesCorrectly()
     {
         // Arrange
-        var whitespaceOnlyBio = "   \t\n\r   ";
-        var author = new Author
+        string whitespaceOnlyBio = "   \t\n\r   ";
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Author",
@@ -378,12 +392,12 @@ public class GetAuthorEdgeCaseTests : BaseIntegrationTest, IConfigureServices<Ge
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.Profile.Bio.Should().Be(whitespaceOnlyBio);
     }
 

@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using IHFiction.SharedKernel.Validation;
 
 namespace IHFiction.SharedKernel.Markdown;
@@ -17,9 +19,13 @@ public static class MarkdownSanitizer
     public static string SanitizeContent(string? content, MarkdownOptions options, bool isDevelopment)
     {
         if (string.IsNullOrWhiteSpace(content))
-            return string.Empty;
+        {
 
-        var sanitized = content.Trim();
+            return string.Empty;
+        }
+
+
+        string sanitized = content.Trim();
 
         // Step 1: Remove basic harmful content (but preserve markdown syntax)
         sanitized = RemoveHarmfulContent(sanitized);
@@ -46,9 +52,13 @@ public static class MarkdownSanitizer
     public static string? SanitizeNote(string? note, MarkdownOptions options, bool isDevelopment)
     {
         if (string.IsNullOrWhiteSpace(note))
-            return null;
+        {
 
-        var sanitized = note.Trim();
+            return null;
+        }
+
+
+        string sanitized = note.Trim();
 
         // Remove harmful content
         sanitized = RemoveHarmfulContent(sanitized);
@@ -58,8 +68,8 @@ public static class MarkdownSanitizer
         sanitized = SanitizeLinks(sanitized, options, isDevelopment);
 
         // Preserve line breaks while normalizing excessive whitespace per line.
-        var lines = sanitized.Split('\n', StringSplitOptions.None);
-        var sanitizedLines = lines.Select(line =>
+        string[] lines = sanitized.Split('\n', StringSplitOptions.None);
+        IEnumerable<string> sanitizedLines = lines.Select(static line =>
             ValidationRegexPatterns.ConsecutiveWhitespace().Replace(line.Trim(), " "));
 
         sanitized = string.Join('\n', sanitizedLines).Trim();
@@ -88,14 +98,14 @@ public static class MarkdownSanitizer
     {
         return ValidationRegexPatterns.MarkdownImage().Replace(content, match =>
         {
-            var altText = match.Groups[1].Value;
-            var url = match.Groups[2].Value.Trim();
-            var title = match.Groups[3].Success ? match.Groups[3].Value : null;
+            string altText = match.Groups[1].Value;
+            string url = match.Groups[2].Value.Trim();
+            string? title = match.Groups[3].Success ? match.Groups[3].Value : null;
 
             if (IsValidImageUrl(url, options, isDevelopment))
             {
                 // Reconstruct the valid image markdown
-                var titlePart = !string.IsNullOrEmpty(title) ? $" \"{title}\"" : "";
+                string titlePart = !string.IsNullOrEmpty(title) ? $" \"{title}\"" : "";
                 return $"![{altText}]({url}{titlePart})";
             }
 
@@ -111,14 +121,14 @@ public static class MarkdownSanitizer
     {
         return ValidationRegexPatterns.MarkdownLink().Replace(content, match =>
         {
-            var linkText = match.Groups[1].Value;
-            var url = match.Groups[2].Value.Trim();
-            var title = match.Groups[3].Success ? match.Groups[3].Value : null;
+            string linkText = match.Groups[1].Value;
+            string url = match.Groups[2].Value.Trim();
+            string? title = match.Groups[3].Success ? match.Groups[3].Value : null;
 
             if (IsValidLinkUrl(url, options, isDevelopment))
             {
                 // Reconstruct the valid link markdown
-                var titlePart = !string.IsNullOrEmpty(title) ? $" \"{title}\"" : "";
+                string titlePart = !string.IsNullOrEmpty(title) ? $" \"{title}\"" : "";
                 return $"[{linkText}]({url}{titlePart})";
             }
 
@@ -178,14 +188,14 @@ public static class MarkdownSanitizer
             return false;
         }
 
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
         {
             return false;
         }
 
         // Check protocol
-        var isHttpsAllowed = uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase);
-        var isHttpAllowed = uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) && isDevelopment && options.AllowInsecureHttp;
+        bool isHttpsAllowed = uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase);
+        bool isHttpAllowed = uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) && isDevelopment && options.AllowInsecureHttp;
 
         if (!isHttpsAllowed && !isHttpAllowed)
         {
@@ -195,7 +205,7 @@ public static class MarkdownSanitizer
         // Check domain whitelist if configured
         if (!options.AllowAllHttpsLinks && options.AllowedLinkDomains.Count > 0)
         {
-            var domain = uri.Host.ToUpperInvariant();
+            string domain = uri.Host.ToUpperInvariant();
             return options.AllowedLinkDomains.Contains(domain);
         }
 
@@ -207,18 +217,18 @@ public static class MarkdownSanitizer
     /// </summary>
     private static bool IsValidBase64Image(string dataUri, MarkdownOptions options)
     {
-        var match = ValidationRegexPatterns.Base64Image().Match(dataUri);
+        Match match = ValidationRegexPatterns.Base64Image().Match(dataUri);
         if (!match.Success)
         {
             return false;
         }
 
-        var base64Data = match.Groups[2].Value;
+        string base64Data = match.Groups[2].Value;
 
         try
         {
             // Calculate approximate size
-            var approximateSize = (base64Data.Length * 3) / 4;
+            int approximateSize = base64Data.Length * 3 / 4;
             if (approximateSize > options.MaxBase64ImageSizeBytes)
             {
                 return false;
@@ -239,14 +249,14 @@ public static class MarkdownSanitizer
     /// </summary>
     private static bool IsValidRemoteImageUrl(string url, MarkdownOptions options, bool isDevelopment)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
         {
             return false;
         }
 
         // Check protocol
-        var isHttpsAllowed = uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase);
-        var isHttpAllowed = uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) && isDevelopment && options.AllowInsecureHttp;
+        bool isHttpsAllowed = uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase);
+        bool isHttpAllowed = uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) && isDevelopment && options.AllowInsecureHttp;
 
         if (!isHttpsAllowed && !isHttpAllowed)
         {
@@ -254,7 +264,7 @@ public static class MarkdownSanitizer
         }
 
         // Check domain whitelist
-        var domain = uri.Host.ToUpperInvariant();
+        string domain = uri.Host.ToUpperInvariant();
         return options.AllowedImageDomains.Contains(domain);
     }
 }

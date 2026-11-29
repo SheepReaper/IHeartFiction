@@ -1,14 +1,15 @@
-using IHFiction.SharedWeb.Services;
 using FluentAssertions;
 
 using IHFiction.SharedKernel.Infrastructure;
 using IHFiction.SharedWeb;
 using IHFiction.SharedWeb.Features.Reading;
+using IHFiction.SharedWeb.Services;
 
 using Markdig;
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -27,10 +28,11 @@ public sealed class StoryReaderRenderingTests
     [InlineData("EmptyContainer")]
     public async Task RenderAsync_CompletesWithBodyOrUnavailableStateWithoutBrowserExecution(string kind)
     {
-        var storyId = Ulid.NewUlid();
-        var chapterId = Ulid.NewUlid();
-        var nextChapterId = Ulid.NewUlid();
-        var meta = new LinkedOfGetPublishedWorkMetaResponse
+        Ulid storyId = Ulid.NewUlid();
+        Ulid chapterId = Ulid.NewUlid();
+        Ulid nextChapterId = Ulid.NewUlid();
+        LinkedOfGetPublishedWorkMetaResponse meta = new()
+
         {
             Id = chapterId,
             Title = "Chapter One",
@@ -47,7 +49,8 @@ public sealed class StoryReaderRenderingTests
             ],
             Links = []
         };
-        var content = new LinkedOfGetPublishedWorkContentResponse
+        LinkedOfGetPublishedWorkContentResponse content = new()
+
         {
             Id = chapterId,
             Title = "Chapter One",
@@ -61,37 +64,51 @@ public sealed class StoryReaderRenderingTests
             Links = []
         };
 
-        var requestedMeta = kind is "Book" or "ChapteredStory" or "EmptyContainer"
+        LinkedOfGetPublishedWorkMetaResponse requestedMeta = kind is "Book" or "ChapteredStory" or "EmptyContainer"
             ? new LinkedOfGetPublishedWorkMetaResponse
             {
-                Id = storyId, Title = "Container", WorkType = kind == "Book" ? "Book" : "Story",
-                IsDirectlyReadable = false, DefaultReadableWorkId = chapterId,
-                ReadableChildren = meta.ReadableChildren, Authors = [], Links = []
+                Id = storyId,
+                Title = "Container",
+                WorkType = kind == "Book" ? "Book" : "Story",
+                IsDirectlyReadable = false,
+                DefaultReadableWorkId = chapterId,
+                ReadableChildren = meta.ReadableChildren,
+                Authors = [],
+                Links = []
             }
             : meta;
-        if (kind == "Story") meta.WorkType = "Story";
-        if (kind == "EmptyContainer") requestedMeta.DefaultReadableWorkId = null;
-        var fakeReader = new FakePublishedWorkReader(meta, content)
+        if (kind == "Story")
+        {
+            meta.WorkType = "Story";
+        }
+
+        if (kind == "EmptyContainer")
+        {
+            requestedMeta.DefaultReadableWorkId = null;
+        }
+
+
+        FakePublishedWorkReader fakeReader = new(meta, content)
         {
             Unavailable = kind is "Unavailable" or "Persisted"
         };
-        await using var services = CreateServices(fakeReader);
+        await using ServiceProvider services = CreateServices(fakeReader);
         if (kind == "Persisted")
         {
-            var model = new MarkdownReaderModel(chapterId.ToString(), content);
+            MarkdownReaderModel model = new(chapterId.ToString(), content);
             await services.GetRequiredService<Microsoft.AspNetCore.Components.Infrastructure.ComponentStatePersistenceManager>()
                 .RestoreStateAsync(new MemoryStateStore(new Dictionary<string, byte[]>
                 {
                     [$"StoryReader:Resolved:{requestedMeta.Id}"] = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(model)
                 }));
         }
-        await using var renderer = new HtmlRenderer(
+        await using HtmlRenderer renderer = new(
             services,
             services.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<StoryReader>(
+            HtmlRootComponent component = await renderer.RenderComponentAsync<StoryReader>(
                 ParameterView.FromDictionary(new Dictionary<string, object?>
                 {
                     [nameof(StoryReader.WorkId)] = kind == "Lowercase"
@@ -103,13 +120,22 @@ public sealed class StoryReaderRenderingTests
 
         if (kind is "Unavailable" or "EmptyContainer" or "Book" or "ChapteredStory")
         {
-            if (kind != "Unavailable") fakeReader.ContentCalls.Should().Be(0);
+            if (kind != "Unavailable")
+            {
+                fakeReader.ContentCalls.Should().Be(0);
+            }
+
+
             html.Should().Contain("Error:");
             html.Should().NotContain("The full chapter text.");
             html.Should().NotContain("Loading...");
             return;
         }
-        if (kind == "Persisted") fakeReader.ContentCalls.Should().Be(0);
+        if (kind == "Persisted")
+        {
+            fakeReader.ContentCalls.Should().Be(0);
+        }
+
         html.Should().Contain("Chapter One");
         html.Should().Contain($"/authors/{meta.Authors.Single().Id}");
         html.Should().Contain("Opening note");
@@ -131,36 +157,50 @@ public sealed class StoryReaderRenderingTests
     [Fact]
     public async Task ParameterChange_DiscardsOldBodyThatCompletesAfterNewBody()
     {
-        var oldId = Ulid.NewUlid();
-        var newId = Ulid.NewUlid();
-        var pending = new TaskCompletionSource<Result<LinkedOfGetPublishedWorkContentResponse>>();
-        var oldMeta = new LinkedOfGetPublishedWorkMetaResponse
+        Ulid oldId = Ulid.NewUlid();
+        Ulid newId = Ulid.NewUlid();
+        TaskCompletionSource<Result<LinkedOfGetPublishedWorkContentResponse>> pending = new();
+        LinkedOfGetPublishedWorkMetaResponse oldMeta = new()
+
         {
-            Id = oldId, Title = "Old title", IsDirectlyReadable = true,
-            WorkType = "Story", Authors = [], ReadableChildren = [], Links = []
+            Id = oldId,
+            Title = "Old title",
+            IsDirectlyReadable = true,
+            WorkType = "Story",
+            Authors = [],
+            ReadableChildren = [],
+            Links = []
         };
-        var newMeta = new LinkedOfGetPublishedWorkMetaResponse
+        LinkedOfGetPublishedWorkMetaResponse newMeta = new()
+
         {
-            Id = newId, Title = "New title", IsDirectlyReadable = true,
-            WorkType = "Story", Authors = [], ReadableChildren = [], Links = []
+            Id = newId,
+            Title = "New title",
+            IsDirectlyReadable = true,
+            WorkType = "Story",
+            Authors = [],
+            ReadableChildren = [],
+            Links = []
         };
-        var newContent = new LinkedOfGetPublishedWorkContentResponse { Id = newId, Content = "New body", Links = [] };
-        var fakeReader = new FakePublishedWorkReader(oldMeta, newContent)
+        LinkedOfGetPublishedWorkContentResponse newContent = new() { Id = newId, Content = "New body", Links = [] };
+        FakePublishedWorkReader fakeReader = new(oldMeta, newContent)
         {
             ResolveContent = id => id == oldId ? new ValueTask<Result<LinkedOfGetPublishedWorkContentResponse>>(pending.Task)
                 : ValueTask.FromResult(Result.Success(newContent))
         };
-        var activator = new CapturingActivator();
-        await using var services = CreateServices(fakeReader, activator);
-        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        CapturingActivator activator = new();
+        await using ServiceProvider services = CreateServices(fakeReader, activator);
+        await using HtmlRenderer renderer = new(services, services.GetRequiredService<ILoggerFactory>());
         await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var root = renderer.BeginRenderingComponent<StoryReader>(Parameters(oldMeta));
+            HtmlRootComponent root = renderer.BeginRenderingComponent<StoryReader>(Parameters(oldMeta));
             await activator.Reader!.SetParametersAsync(Parameters(newMeta));
             root.ToHtmlString().Should().Contain("New body").And.NotContain("Old title");
             pending.SetResult(Result.Success(new LinkedOfGetPublishedWorkContentResponse
             {
-                Id = oldId, Content = "Old body", Links = []
+                Id = oldId,
+                Content = "Old body",
+                Links = []
             }));
             await root.QuiescenceTask;
             root.ToHtmlString().Should().Contain("New title").And.Contain("New body").And.NotContain("Old body");
@@ -175,10 +215,11 @@ public sealed class StoryReaderRenderingTests
         string expectedBannerText,
         string unexpectedBannerText)
     {
-        var storyId = Ulid.NewUlid();
-        var chapter1Id = Ulid.NewUlid();
-        var chapter2Id = Ulid.NewUlid();
-        var meta = new LinkedOfGetPublishedWorkMetaResponse
+        Ulid storyId = Ulid.NewUlid();
+        Ulid chapter1Id = Ulid.NewUlid();
+        Ulid chapter2Id = Ulid.NewUlid();
+        LinkedOfGetPublishedWorkMetaResponse meta = new()
+
         {
             Id = chapter2Id,
             Title = "Chapter Two",
@@ -196,7 +237,8 @@ public sealed class StoryReaderRenderingTests
             ],
             Links = []
         };
-        var content = new LinkedOfGetPublishedWorkContentResponse
+        LinkedOfGetPublishedWorkContentResponse content = new()
+
         {
             Id = chapter2Id,
             Title = "Chapter Two",
@@ -208,15 +250,15 @@ public sealed class StoryReaderRenderingTests
             Links = []
         };
 
-        var fakeReader = new FakePublishedWorkReader(meta, content);
-        await using var services = CreateServices(fakeReader);
-        await using var renderer = new HtmlRenderer(
+        FakePublishedWorkReader fakeReader = new(meta, content);
+        await using ServiceProvider services = CreateServices(fakeReader);
+        await using HtmlRenderer renderer = new(
             services,
             services.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<StoryReader>(Parameters(meta));
+            HtmlRootComponent component = await renderer.RenderComponentAsync<StoryReader>(Parameters(meta));
             return component.ToHtmlString();
         });
 
@@ -229,12 +271,13 @@ public sealed class StoryReaderRenderingTests
     [Fact]
     public async Task RenderAsync_CrossBookTransitionChapter_ShowsContinueToNextBookInsteadOfEndBanner()
     {
-        var storyId = Ulid.NewUlid();
-        var book1Id = Ulid.Parse("01J00000000000000000000001");
-        var book2Id = Ulid.Parse("01J00000000000000000000002");
-        var chapter1Id = Ulid.NewUlid();
-        var chapter2Id = Ulid.NewUlid();
-        var meta = new LinkedOfGetPublishedWorkMetaResponse
+        Ulid storyId = Ulid.NewUlid();
+        Ulid book1Id = Ulid.Parse("01J00000000000000000000001");
+        Ulid book2Id = Ulid.Parse("01J00000000000000000000002");
+        Ulid chapter1Id = Ulid.NewUlid();
+        Ulid chapter2Id = Ulid.NewUlid();
+        LinkedOfGetPublishedWorkMetaResponse meta = new()
+
         {
             Id = chapter1Id,
             Title = "Book One Finale",
@@ -254,7 +297,8 @@ public sealed class StoryReaderRenderingTests
             ],
             Links = []
         };
-        var content = new LinkedOfGetPublishedWorkContentResponse
+        LinkedOfGetPublishedWorkContentResponse content = new()
+
         {
             Id = chapter1Id,
             Title = "Book One Finale",
@@ -266,15 +310,15 @@ public sealed class StoryReaderRenderingTests
             Links = []
         };
 
-        var fakeReader = new FakePublishedWorkReader(meta, content);
-        await using var services = CreateServices(fakeReader);
-        await using var renderer = new HtmlRenderer(
+        FakePublishedWorkReader fakeReader = new(meta, content);
+        await using ServiceProvider services = CreateServices(fakeReader);
+        await using HtmlRenderer renderer = new(
             services,
             services.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<StoryReader>(Parameters(meta));
+            HtmlRootComponent component = await renderer.RenderComponentAsync<StoryReader>(Parameters(meta));
             return component.ToHtmlString();
         });
 
@@ -285,12 +329,15 @@ public sealed class StoryReaderRenderingTests
         html.Should().NotContain("You've reached the end of this story.");
     }
 
-    private static ParameterView Parameters(LinkedOfGetPublishedWorkMetaResponse meta) =>
-        ParameterView.FromDictionary(new Dictionary<string, object?>
+    private static ParameterView Parameters(LinkedOfGetPublishedWorkMetaResponse meta)
+    {
+        return ParameterView.FromDictionary(new Dictionary<string, object?>
         {
             [nameof(StoryReader.WorkId)] = meta.Id.ToString(),
             [nameof(StoryReader.Meta)] = meta
         });
+    }
+
 
     private static ServiceProvider CreateServices(IPublishedWorkReader fakeReader, CapturingActivator? activator = null)
     {
@@ -314,8 +361,13 @@ public sealed class StoryReaderRenderingTests
         public StoryReader? Reader { get; private set; }
         public IComponent CreateInstance(Type componentType)
         {
-            var component = (IComponent)Activator.CreateInstance(componentType)!;
-            if (component is StoryReader reader) Reader = reader;
+            IComponent component = (IComponent)Activator.CreateInstance(componentType)!;
+            if (component is StoryReader reader)
+            {
+                Reader = reader;
+            }
+
+
             return component;
         }
     }
@@ -329,8 +381,11 @@ public sealed class StoryReaderRenderingTests
         public ValueTask<Result<LinkedOfGetPublishedWorkMetaResponse>> GetPublishedWorkMetaAsync(
             Ulid id,
             string? fields = null,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(Result.Success(meta));
+            CancellationToken cancellationToken = default)
+        {
+            return ValueTask.FromResult(Result.Success(meta));
+        }
+
 
         public ValueTask<Result<LinkedOfGetPublishedWorkContentResponse>> GetPublishedWorkContentAsync(
             Ulid id,
@@ -338,32 +393,62 @@ public sealed class StoryReaderRenderingTests
             CancellationToken cancellationToken = default)
         {
             ContentCalls++;
-            if (ResolveContent is not null) return ResolveContent(id);
-            return ValueTask.FromResult(Unavailable
+            return ResolveContent is not null
+                ? ResolveContent(id)
+                : ValueTask.FromResult(Unavailable
                 ? Result.Failure<LinkedOfGetPublishedWorkContentResponse>(DomainError.NotFound)
                 : Result.Success(content));
         }
     }
     private sealed class MemoryStateStore(IDictionary<string, byte[]> state) : IPersistentComponentStateStore
     {
-        public Task<IDictionary<string, byte[]>> GetPersistedStateAsync() => Task.FromResult(state);
-        public Task PersistStateAsync(IReadOnlyDictionary<string, byte[]> state) => Task.CompletedTask;
-        public bool SupportsRenderMode(IComponentRenderMode renderMode) => true;
+        public Task<IDictionary<string, byte[]>> GetPersistedStateAsync()
+        {
+            return Task.FromResult(state);
+        }
+
+
+        public Task PersistStateAsync(IReadOnlyDictionary<string, byte[]> state)
+        {
+            return Task.CompletedTask;
+        }
+
+
+        public bool SupportsRenderMode(IComponentRenderMode renderMode)
+        {
+            return true;
+        }
+
     }
 
     private sealed class NoJavaScript : Microsoft.JSInterop.IJSRuntime
     {
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
             throw new InvalidOperationException("JavaScript must not run during server rendering.");
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+        }
+
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
             throw new InvalidOperationException("JavaScript must not run during server rendering.");
+        }
+
     }
 
     private sealed class TestNavigation : NavigationManager
     {
-        public TestNavigation() => Initialize("https://localhost/", "https://localhost/read/test");
-        protected override void NavigateToCore(string uri, bool forceLoad) =>
+        public TestNavigation()
+        {
+            Initialize("https://localhost/", "https://localhost/read/test");
+        }
+
+
+        protected override void NavigateToCore(string uri, bool forceLoad)
+        {
             throw new InvalidOperationException("Navigation must not run during server rendering.");
+        }
+
     }
 
 }

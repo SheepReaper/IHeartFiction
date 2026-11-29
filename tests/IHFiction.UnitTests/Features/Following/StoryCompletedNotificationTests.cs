@@ -18,10 +18,11 @@ public class StoryCompletedNotificationTests
     [Fact]
     public async Task Handle_CompletePublishedStory_DeliversOnceToStoryFollowers()
     {
-        await using var context = CreateContext();
-        var author = new Author { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
-        var follower = User.FromUserId(Guid.NewGuid(), "Reader");
-        var story = new Story
+        await using FictionDbContext context = CreateContext();
+        Author author = new() { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
+        User follower = User.FromUserId(Guid.NewGuid(), "Reader");
+        Story story = new()
+
         {
             Id = Ulid.NewUlid(),
             Title = "Finished Story",
@@ -35,13 +36,13 @@ public class StoryCompletedNotificationTests
         context.UserStoryFollows.Add(new UserStoryFollow { UserId = follower.Id, StoryId = story.Id });
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var handler = CreateHandler(context);
-        var message = new StoryCompletedNotificationRequested(story.Id);
+        NotificationFanoutHandler handler = CreateHandler(context);
+        StoryCompletedNotificationRequested message = new(story.Id);
 
         await handler.Handle(message, TestContext.Current.CancellationToken);
         await handler.Handle(message, TestContext.Current.CancellationToken);
 
-        var notification = await context.Notifications.SingleAsync(TestContext.Current.CancellationToken);
+        NotificationRecord notification = await context.Notifications.SingleAsync(TestContext.Current.CancellationToken);
         notification.Kind.Should().Be(NotificationKinds.StoryCompleted);
         notification.NotificationKey.Should().Be($"{NotificationKinds.StoryCompleted}:{story.Id}");
         (await context.UserNotificationDeliveries.ToListAsync(TestContext.Current.CancellationToken))
@@ -51,9 +52,10 @@ public class StoryCompletedNotificationTests
     [Fact]
     public async Task Handle_InProgressStory_DoesNotCreateNotification()
     {
-        await using var context = CreateContext();
-        var author = new Author { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
-        var story = new Story
+        await using FictionDbContext context = CreateContext();
+        Author author = new() { Id = Ulid.NewUlid(), UserId = Guid.NewGuid(), Name = "Author" };
+        Story story = new()
+
         {
             Id = Ulid.NewUlid(),
             Title = "Ongoing Story",
@@ -73,14 +75,18 @@ public class StoryCompletedNotificationTests
         (await context.Notifications.ToListAsync(TestContext.Current.CancellationToken)).Should().BeEmpty();
     }
 
-    private static NotificationFanoutHandler CreateHandler(FictionDbContext context) => new(
+    private static NotificationFanoutHandler CreateHandler(FictionDbContext context)
+    {
+        return new(
         context,
         Options.Create(new WebPushOptions { Subject = "", PublicKey = "", PrivateKey = "" }),
         NullLogger<NotificationFanoutHandler>.Instance);
+    }
+
 
     private static FictionDbContext CreateContext()
     {
-        var options = new DbContextOptionsBuilder<FictionDbContext>()
+        DbContextOptions<FictionDbContext> options = new DbContextOptionsBuilder<FictionDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
 

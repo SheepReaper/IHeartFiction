@@ -30,23 +30,27 @@ public sealed partial class CspPolicyProvider
         ArgumentNullException.ThrowIfNull(disqusOptions);
         ArgumentNullException.ThrowIfNull(environment);
         ArgumentNullException.ThrowIfNull(oidcAuthority);
+
         if (!oidcAuthority.IsAbsoluteUri || (oidcAuthority.Scheme != Uri.UriSchemeHttps && oidcAuthority.Scheme != Uri.UriSchemeHttp))
+        {
             throw new ArgumentException("OIDC authority must be an absolute HTTP(S) URI.", nameof(oidcAuthority));
+        }
 
-        var identityProviderOrigin = oidcAuthority.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped);
 
-        var baseUrl = siteUrlOptions.BaseUrl?.ToString().TrimEnd('/') ?? string.Empty;
-        var reportTo = $"csp-endpoint=\"{baseUrl}{CspReportsEndpoint}\"";
-        var reportingEndpoints = $"default=\"{baseUrl}{CspReportsEndpoint}\",{reportTo}";
-        var disqusHost = $"{disqusOptions.ShortName}.disqus.com";
-        var webSocketHost = $"wss://{siteUrlOptions.BaseUrl?.Host}";
+        string identityProviderOrigin = oidcAuthority.GetComponents(UriComponents.SchemeAndServer, UriFormat.UriEscaped);
+
+        string baseUrl = siteUrlOptions.BaseUrl?.ToString().TrimEnd('/') ?? string.Empty;
+        string reportTo = $"csp-endpoint=\"{baseUrl}{CspReportsEndpoint}\"";
+        string reportingEndpoints = $"default=\"{baseUrl}{CspReportsEndpoint}\",{reportTo}";
+        string disqusHost = $"{disqusOptions.ShortName}.disqus.com";
+        string webSocketHost = $"wss://{siteUrlOptions.BaseUrl?.Host}";
         // Browser refresh uses a dynamically assigned localhost WebSocket port.
-        var browserRefreshSources = environment.IsDevelopment() ? " ws://localhost:* wss://localhost:*" : string.Empty;
+        string browserRefreshSources = environment.IsDevelopment() ? " ws://localhost:* wss://localhost:*" : string.Empty;
 
         // Report-only is intentionally looser while testing strict-dynamic with Disqus and
         // Cloudflare Rocket Loader. CSP3 clients ignore https: when strict-dynamic is active;
         // older clients can still use the host fallback.
-        var policyTemplate = $@"
+        string policyTemplate = $@"
             report-uri {CspReportsEndpoint};
             report-to csp-endpoint;
             base-uri 'self';
@@ -67,7 +71,7 @@ public sealed partial class CspPolicyProvider
             frame-ancestors 'self';
             ";
 
-        var policyReportOnlyTemplate = string.Empty;
+        string policyReportOnlyTemplate = string.Empty;
 
         ReportingEndpoints = reportingEndpoints;
         ReportTo = reportTo;
@@ -93,9 +97,16 @@ public sealed partial class CspPolicyProvider
         return FormatPolicy(nonce, _policySegments);
     }
 
-    public string RenderRemoteSignOutPolicy(string nonce) => FormatPolicy(nonce, _remoteSignOutPolicySegments);
+    public string RenderRemoteSignOutPolicy(string nonce)
+    {
+        return FormatPolicy(nonce, _remoteSignOutPolicySegments);
+    }
 
-    public string RenderAuthenticatedDocumentPolicy(string nonce) => FormatPolicy(nonce, _authenticatedDocumentPolicySegments);
+    public string RenderAuthenticatedDocumentPolicy(string nonce)
+    {
+        return FormatPolicy(nonce, _authenticatedDocumentPolicySegments);
+    }
+
 
     public string RenderPolicyReportOnly(string nonce)
     {

@@ -25,7 +25,12 @@ public class StoryEditorModel : INotifyPropertyChanged
         get;
         set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(CoverImageUrl));
@@ -38,7 +43,12 @@ public class StoryEditorModel : INotifyPropertyChanged
         get;
         set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
         }
@@ -57,7 +67,12 @@ public class StoryEditorModel : INotifyPropertyChanged
         get;
         set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(CoverImageUrl));
@@ -77,7 +92,12 @@ public class StoryEditorModel : INotifyPropertyChanged
         get;
         set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
         }
@@ -88,7 +108,12 @@ public class StoryEditorModel : INotifyPropertyChanged
         get;
         set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
         }
@@ -99,7 +124,12 @@ public class StoryEditorModel : INotifyPropertyChanged
         get;
         set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
         }
@@ -110,7 +140,12 @@ public class StoryEditorModel : INotifyPropertyChanged
         get;
         set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
         }
@@ -121,7 +156,12 @@ public class StoryEditorModel : INotifyPropertyChanged
         get;
         set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
         }
@@ -132,9 +172,19 @@ public class StoryEditorModel : INotifyPropertyChanged
         get;
         set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
-            if (_initializing) return;
+            if (_initializing)
+            {
+                return;
+            }
+
+
             DirtyStateChanged?.Invoke(this, new(field));
         }
     }
@@ -187,19 +237,42 @@ public class StoryEditorModel : INotifyPropertyChanged
         PropertyChanged += (sender, args) =>
         {
             Console.WriteLine($"Property changed: {args.PropertyName}, sender: {sender?.GetType().Name}, suppressing: {_initializing}, previously dirty: {Dirty}");
-            if (_initializing) return;
-            if (!Dirty) Dirty = true;
+            if (_initializing)
+            {
+                return;
+            }
+
+
+            if (!Dirty)
+            {
+                Dirty = true;
+            }
+
         };
 
         Books.CollectionChanged += (sender, args) =>
         {
             // Handle book removal
             if ((args.Action == NotifyCollectionChangedAction.Remove || args.Action == NotifyCollectionChangedAction.Replace || args.Action == NotifyCollectionChangedAction.Reset) && args.OldItems is not null)
-                foreach (var oldItem in args.OldItems.Cast<BookEditorModel>()) oldItem.PropertyChanged -= BookPropertyChanged;
+            {
+
+                foreach (BookEditorModel oldItem in args.OldItems.Cast<BookEditorModel>())
+                {
+                    oldItem.PropertyChanged -= BookPropertyChanged;
+                }
+            }
 
             // Handle new book addition
+
             if ((args.Action == NotifyCollectionChangedAction.Add || args.Action == NotifyCollectionChangedAction.Replace) && args.NewItems is not null)
-                foreach (var newItem in args.NewItems.Cast<BookEditorModel>()) newItem.PropertyChanged += BookPropertyChanged;
+            {
+
+                foreach (BookEditorModel newItem in args.NewItems.Cast<BookEditorModel>())
+                {
+                    newItem.PropertyChanged += BookPropertyChanged;
+                }
+            }
+
 
             OnPropertyChanged(nameof(Books));
         };
@@ -208,11 +281,25 @@ public class StoryEditorModel : INotifyPropertyChanged
         {
             // Handle chapter removal
             if ((args.Action == NotifyCollectionChangedAction.Remove || args.Action == NotifyCollectionChangedAction.Replace || args.Action == NotifyCollectionChangedAction.Reset) && args.OldItems is not null)
-                foreach (var oldItem in args.OldItems.Cast<ChapterEditorModel>()) oldItem.PropertyChanged -= ChaptersPropertyChanged;
+            {
+
+                foreach (ChapterEditorModel oldItem in args.OldItems.Cast<ChapterEditorModel>())
+                {
+                    oldItem.PropertyChanged -= ChaptersPropertyChanged;
+                }
+            }
 
             // Handle chapter addition
+
             if ((args.Action == NotifyCollectionChangedAction.Add || args.Action == NotifyCollectionChangedAction.Replace) && args.NewItems is not null)
-                foreach (var newItem in args.NewItems.Cast<ChapterEditorModel>()) newItem.PropertyChanged += ChaptersPropertyChanged;
+            {
+
+                foreach (ChapterEditorModel newItem in args.NewItems.Cast<ChapterEditorModel>())
+                {
+                    newItem.PropertyChanged += ChaptersPropertyChanged;
+                }
+            }
+
 
             OnPropertyChanged(nameof(Chapters));
         };
@@ -232,7 +319,9 @@ public class StoryEditorModel : INotifyPropertyChanged
         string? note1,
         string? note2,
         DateTime? contentUpdatedAt
-    ) => new(
+    )
+    {
+        return new(
         storyType,
         isPublished,
         completionStatus,
@@ -247,14 +336,39 @@ public class StoryEditorModel : INotifyPropertyChanged
         note2,
         contentUpdatedAt
     )
-    { _initializing = false };
+        { _initializing = false };
+    }
 
-    public static StoryEditorModel Create(string storyType) => new(storyType, false, StoryCompletionStatus.InProgress, null, null, null, false, null, null, null, null, null, null) { _initializing = false };
-    public static StoryEditorModel CreateSingleBody() => Create(SingleBody);
-    public static StoryEditorModel CreateMultiBook() => Create(MultiBook);
-    public static StoryEditorModel CreateMultiChapter() => Create(MultiChapter);
 
-    public IAsyncDisposable SuppressDirty() => new SuppressDirtyContext(this);
+    public static StoryEditorModel Create(string storyType)
+    {
+        return new(storyType, false, StoryCompletionStatus.InProgress, null, null, null, false, null, null, null, null, null, null) { _initializing = false };
+    }
+
+
+    public static StoryEditorModel CreateSingleBody()
+    {
+        return Create(SingleBody);
+    }
+
+
+    public static StoryEditorModel CreateMultiBook()
+    {
+        return Create(MultiBook);
+    }
+
+
+    public static StoryEditorModel CreateMultiChapter()
+    {
+        return Create(MultiChapter);
+    }
+
+
+    public IAsyncDisposable SuppressDirty()
+    {
+        return new SuppressDirtyContext(this);
+    }
+
 
     private sealed class SuppressDirtyContext : IAsyncDisposable
     {

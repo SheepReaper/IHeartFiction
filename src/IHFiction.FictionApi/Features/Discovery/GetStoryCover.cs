@@ -1,4 +1,5 @@
 using IHFiction.Data.Contexts;
+using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Infrastructure;
@@ -35,7 +36,7 @@ internal sealed class GetStoryCover(
             return CommonErrors.Story.NotFound;
         }
 
-        var cover = await context.StoryCovers
+        StoryCover? cover = await context.StoryCovers
             .AsNoTracking()
             .FirstOrDefaultAsync(item => item.StoryId == id, cancellationToken);
 
@@ -54,19 +55,14 @@ internal sealed class GetStoryCover(
             return CommonErrors.Story.NotFound;
         }
 
-        var authResult = await authorizationService.AuthorizeStoryAccessAsync(
+        Result<StoryAuthorizationResult> authResult = await authorizationService.AuthorizeStoryAccessAsync(
             id,
             claimsPrincipal,
             StoryAccessLevel.Read,
             includeDeleted: true,
             cancellationToken: cancellationToken);
 
-        if (authResult.IsFailure)
-        {
-            return authResult.DomainError;
-        }
-
-        return new StoryCoverFile(cover.Content, cover.ContentType, false);
+        return authResult.IsFailure ? (Result<StoryCoverFile>)authResult.DomainError : (Result<StoryCoverFile>)new StoryCoverFile(cover.Content, cover.ContentType, false);
     }
 
     public static string EndpointName => nameof(GetStoryCover);
@@ -77,14 +73,14 @@ internal sealed class GetStoryCover(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapGet("stories/{id:ulid}/cover", async (
+            return builder.MapGet("stories/{id:ulid}/cover", static async (
                 [FromRoute] Ulid id,
                 HttpContext httpContext,
                 GetStoryCover useCase,
                 System.Security.Claims.ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
+                Result<StoryCoverFile> result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
 
                 if (result.IsFailure)
                 {

@@ -1,4 +1,5 @@
 using IHFiction.SharedWeb.Services;
+
 namespace IHFiction.SharedWeb.Features.Reading;
 
 /// <summary>
@@ -6,7 +7,11 @@ namespace IHFiction.SharedWeb.Features.Reading;
 /// </summary>
 public sealed class ReaderProgressService(BrowserProtectedStorageService storage)
 {
-    private static string BuildKey(string storyId) => $"reader:lastRead:{storyId}";
+    private static string BuildKey(string storyId)
+    {
+        return $"reader:lastRead:{storyId}";
+    }
+
 
     /// <summary>
     /// Retrieves the ID of the last chapter read for a story, or null if not found.
@@ -18,7 +23,7 @@ public sealed class ReaderProgressService(BrowserProtectedStorageService storage
             return null;
         }
 
-        var value = await storage.GetAsync<string>(BuildKey(storyId));
+        string? value = await storage.GetAsync<string>(BuildKey(storyId));
         return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 

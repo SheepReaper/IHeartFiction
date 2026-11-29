@@ -4,8 +4,31 @@ namespace IHFiction.SharedKernel.DataShaping;
 
 public static class Extensions
 {
-    public static ExpandoObject ShapeData<T>(this T data, IDataShapingSupport request) => DataShapingService.ShapeData(data, request?.Fields);
-    public static ExpandoObject ShapeData<T>(this T data, string? fields) => DataShapingService.ShapeData(data, fields);
-    public static IQueryable<T> ShapeProjection<T>(this IQueryable<T> query, IDataShapingSupport? request) => DataShapingService.ShapeProjection(query, request?.Fields);
-    public static IQueryable<T> ShapeProjection<T>(this IQueryable<T> query, string? fields) => DataShapingService.ShapeProjection(query, fields);
+    extension<T>(T data)
+    {
+        public ExpandoObject ShapeData(IDataShapingSupport request)
+        {
+            return DataShapingService.ShapeData(data, request?.Fields);
+        }
+
+
+        public ExpandoObject ShapeData(string? fields)
+        {
+            return DataShapingService.ShapeData(data, fields);
+        }
+    }
+
+    extension<T>(IQueryable<T> query)
+    {
+        public IQueryable<T> ShapeProjection(IDataShapingSupport? request)
+        {
+            return DataShapingService.ShapeProjection(query, request?.Fields);
+        }
+
+
+        public IQueryable<T> ShapeProjection(string? fields)
+        {
+            return DataShapingService.ShapeProjection(query, fields);
+        }
+    }
 }

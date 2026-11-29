@@ -153,7 +153,9 @@ internal sealed record CspReportLegacyBody(
     [property: JsonPropertyName("status-code")]
     HttpStatusCode? StatusCode)
 {
-    public CspReportBody ToReportBody() => new(
+    public CspReportBody ToReportBody()
+    {
+        return new(
         BlockedUri,
         ColumnNumber,
         Disposition,
@@ -165,11 +167,17 @@ internal sealed record CspReportLegacyBody(
         ScriptSample,
         SourceFile,
         StatusCode);
+    }
+
 }
 
 internal sealed record CspReportLegacy(
     [property: JsonPropertyName("csp-report")]
     CspReportLegacyBody CspReport)
 {
-    public CspViolationReport ToModernReport() => new(CspReport.ToReportBody(), "csp-violation", new(CspReport.DocumentUri), null, null);
+    public CspViolationReport ToModernReport()
+    {
+        return new(CspReport.ToReportBody(), "csp-violation", new(CspReport.DocumentUri), null, null);
+    }
+
 }

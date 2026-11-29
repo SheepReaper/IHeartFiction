@@ -8,10 +8,10 @@ public static class VersionHelper
 {
     public static AppVersion Get()
     {
-        var asm = Assembly.GetExecutingAssembly();
-        var product = asm.GetName().Version?.ToString() ?? "0.0.0";
+        Assembly asm = Assembly.GetExecutingAssembly();
+        string product = asm.GetName().Version?.ToString() ?? "0.0.0";
 
-        var info = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? product;
+        string info = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? product;
 
         return new AppVersion(
             product,

@@ -12,15 +12,15 @@ internal static class ProcessAgentSecurityEvent
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            var routes = CreateEndpointGroup(builder);
+            RouteGroupBuilder routes = CreateEndpointGroup(builder);
 
-            return routes.MapPost("/agent/event/notify", async (
+            return routes.MapPost("/agent/event/notify", static async (
                 HttpRequest request,
                 AgentRegistrationService registrations,
                 CancellationToken cancellationToken) =>
             {
-                using var reader = new StreamReader(request.Body);
-                var securityEventToken = await reader.ReadToEndAsync(cancellationToken);
+                using StreamReader reader = new(request.Body);
+                string securityEventToken = await reader.ReadToEndAsync(cancellationToken);
                 try
                 {
                     await registrations.RevokeRegistrationAsync(securityEventToken, cancellationToken);

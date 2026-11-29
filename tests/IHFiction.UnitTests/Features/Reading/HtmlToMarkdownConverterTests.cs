@@ -1,6 +1,7 @@
 using FluentAssertions;
 
 using IHFiction.WebClient.Features.Reading;
+
 namespace IHFiction.UnitTests.Features.Reading;
 
 public sealed class HtmlToMarkdownConverterTests
@@ -29,7 +30,7 @@ public sealed class HtmlToMarkdownConverterTests
             </body></html>
             """;
 
-        var result = _sut.Convert(html);
+        string? result = _sut.Convert(html);
 
         result.Should().Contain("# Story & Notes")
             .And.Contain("**bold**")
@@ -52,7 +53,7 @@ public sealed class HtmlToMarkdownConverterTests
     [Fact]
     public void Convert_RemovesFormChromeButKeepsReadableContent()
     {
-        var result = _sut.Convert("""
+        string? result = _sut.Convert("""
             <main data-agent-content><h1>Stories</h1>
             <form><label>Search<input value="secret"></label><button>Submit</button></form>
             <label for="sort">Sort by</label><select id="sort"><option>Recently published</option></select>
@@ -66,7 +67,7 @@ public sealed class HtmlToMarkdownConverterTests
     [Fact]
     public void Convert_SeparatesAdjacentBadgesWithoutChangingInlineProseOrCode()
     {
-        var result = _sut.Convert("""
+        string? result = _sut.Convert("""
             <main data-agent-content><p><span class="tag">In progress</span><span class="tag">15 chapters</span><span class="tag">6 reads</span></p>
             <p>Un<span>break</span>able.</p><pre><code>&lt;span class="tag"&gt;literal&lt;/span&gt;</code></pre></main>
             """);
@@ -77,7 +78,7 @@ public sealed class HtmlToMarkdownConverterTests
     [Fact]
     public void Convert_UsesAccessibleNamesForIconLinksAndPreservesImageLinks()
     {
-        var result = _sut.Convert("""
+        string? result = _sut.Convert("""
             <main data-agent-content><a href="/read/1" aria-label="Read story"><span aria-hidden="true">glyph</span></a>
             <a href="/empty"><i class="fas fa-book"></i></a>
             <a href="/cover"><img src="/cover.png" alt="Cover art"></a>

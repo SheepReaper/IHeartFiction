@@ -21,7 +21,7 @@ public sealed class MarkdownRequestNegotiatorTests
     [InlineData("not a media type", false)]
     public void PrefersMarkdown_UsesQualityAndSpecificity(string accept, bool expected)
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
         context.Request.Method = HttpMethods.Get;
         context.Request.Headers.Accept = accept;
 
@@ -34,7 +34,7 @@ public sealed class MarkdownRequestNegotiatorTests
     [InlineData("DELETE")]
     public void PrefersMarkdown_ForUnsupportedMethod_ReturnsFalse(string method)
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
         context.Request.Method = method;
         context.Request.Headers.Accept = "text/markdown";
 

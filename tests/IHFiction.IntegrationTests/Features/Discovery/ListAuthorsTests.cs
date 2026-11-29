@@ -5,6 +5,8 @@ using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Features.Discovery;
 using IHFiction.FictionApi.Infrastructure;
+using IHFiction.SharedKernel.Infrastructure;
+using IHFiction.SharedKernel.Pagination;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,12 +34,13 @@ public class ListAuthorsTests : BaseIntegrationTest, IConfigureServices<ListAuth
     public async Task HandleAsync_WithStoryAndChapters_CountsOnlyStoriesNotChapters()
     {
         // Arrange - This test validates the fix for the issue where chapters were being counted as separate stories
-        var userId = Guid.NewGuid();
-        var authorName = "Test Author";
-        var bio = "Test bio";
-        var updatedAt = DateTime.UtcNow;
+        Guid userId = Guid.NewGuid();
+        string authorName = "Test Author";
+        string bio = "Test bio";
+        DateTime updatedAt = DateTime.UtcNow;
 
-        var author = new Author
+        Author author = new()
+
         {
             UserId = userId,
             Name = authorName,
@@ -46,7 +49,8 @@ public class ListAuthorsTests : BaseIntegrationTest, IConfigureServices<ListAuth
         };
 
         // Create a published story with published chapters
-        var story = new Story
+        Story story = new()
+
         {
             Title = "My Published Story",
             Description = "A story with chapters",
@@ -54,8 +58,9 @@ public class ListAuthorsTests : BaseIntegrationTest, IConfigureServices<ListAuth
             UpdatedAt = DateTime.UtcNow,
             PublishedAt = DateTime.UtcNow.AddDays(-1)
         };
+        _ = new
+        Chapter()
 
-        var chapter1 = new Chapter
         {
             Title = "Chapter 1",
             Owner = author,
@@ -64,8 +69,9 @@ public class ListAuthorsTests : BaseIntegrationTest, IConfigureServices<ListAuth
             StoryId = story.Id,
             PublishedAt = DateTime.UtcNow.AddDays(-1)
         };
+        _ = new
+        Chapter()
 
-        var chapter2 = new Chapter
         {
             Title = "Chapter 2",
             Owner = author,
@@ -82,18 +88,18 @@ public class ListAuthorsTests : BaseIntegrationTest, IConfigureServices<ListAuth
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var query = new ListAuthors.ListAuthorsQuery();
-        var result = await _useCase.HandleAsync(query, TestContext.Current.CancellationToken);
+        ListAuthors.ListAuthorsQuery query = new();
+        Result<PagedCollection<ListAuthors.ListAuthorsItem>> result = await _useCase.HandleAsync(query, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        PagedCollection<ListAuthors.ListAuthorsItem> response = result.Value!;
 
         // Should have 1 author
         response.Data.Should().HaveCount(1);
 
-        var authorItem = response.Data.First();
+        ListAuthors.ListAuthorsItem authorItem = response.Data.First();
         authorItem.Name.Should().Be(authorName);
 
         // The counts should only include the Story, not the Chapters
@@ -105,12 +111,13 @@ public class ListAuthorsTests : BaseIntegrationTest, IConfigureServices<ListAuth
     public async Task HandleAsync_WithUnpublishedStoryAndPublishedChapters_DoesNotIncludeAuthor()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var authorName = "Test Author";
-        var bio = "Test bio";
-        var updatedAt = DateTime.UtcNow;
+        Guid userId = Guid.NewGuid();
+        string authorName = "Test Author";
+        string bio = "Test bio";
+        DateTime updatedAt = DateTime.UtcNow;
 
-        var author = new Author
+        Author author = new()
+
         {
             UserId = userId,
             Name = authorName,
@@ -119,7 +126,8 @@ public class ListAuthorsTests : BaseIntegrationTest, IConfigureServices<ListAuth
         };
 
         // Create an unpublished story with published chapters
-        var story = new Story
+        Story story = new()
+
         {
             Title = "My Unpublished Story",
             Description = "A story with chapters",
@@ -128,7 +136,8 @@ public class ListAuthorsTests : BaseIntegrationTest, IConfigureServices<ListAuth
             PublishedAt = null // Not published
         };
 
-        var chapter1 = new Chapter
+        Chapter chapter1 = new()
+
         {
             Title = "Chapter 1",
             Owner = author,
@@ -145,13 +154,13 @@ public class ListAuthorsTests : BaseIntegrationTest, IConfigureServices<ListAuth
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var query = new ListAuthors.ListAuthorsQuery();
-        var result = await _useCase.HandleAsync(query, TestContext.Current.CancellationToken);
+        ListAuthors.ListAuthorsQuery query = new();
+        Result<PagedCollection<ListAuthors.ListAuthorsItem>> result = await _useCase.HandleAsync(query, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        PagedCollection<ListAuthors.ListAuthorsItem> response = result.Value!;
 
         // Author should not be included because they don't have any published Stories
         // (having published Chapters doesn't count)

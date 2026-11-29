@@ -15,22 +15,37 @@ internal sealed class FictionApiTransport : IDisposable
         authentication.InnerHandler = new BorrowedTransport(factory.CreateHandler(Name));
         visitor.InnerHandler = authentication;
         Client = new HttpClient(visitor);
-        foreach (var configure in options.Get(Name).HttpClientActions)
+        foreach (Action<HttpClient> configure in options.Get(Name).HttpClientActions)
+        {
             configure(Client);
+        }
+
     }
 
-    public void Dispose() => Client.Dispose();
+    public void Dispose()
+    {
+        Client.Dispose();
+    }
+
 
     private sealed class BorrowedTransport(HttpMessageHandler handler) : HttpMessageHandler
     {
-        private readonly HttpMessageInvoker invoker = new(handler, disposeHandler: false);
+        private readonly HttpMessageInvoker _invoker = new(handler, disposeHandler: false);
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            invoker.SendAsync(request, cancellationToken);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            return _invoker.SendAsync(request, cancellationToken);
+        }
+
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) invoker.Dispose();
+            if (disposing)
+            {
+                _invoker.Dispose();
+            }
+
+
             base.Dispose(disposing);
         }
     }

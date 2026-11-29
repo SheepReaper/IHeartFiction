@@ -1,8 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Searching.Domain;
 using IHFiction.FictionApi.Common;
@@ -14,6 +11,9 @@ using IHFiction.SharedKernel.Linking;
 using IHFiction.SharedKernel.Pagination;
 using IHFiction.SharedKernel.Searching;
 using IHFiction.SharedKernel.Sorting;
+
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace IHFiction.FictionApi.Features.Discovery;
 
@@ -98,26 +98,26 @@ internal sealed class ListTags(
         ListTagsQuery query,
         CancellationToken cancellationToken = default)
     {
-        var tags = await context.Tags
+        List<CanonicalTag> tags = await context.Tags
             .AsNoTracking()
             .OfType<CanonicalTag>()
             .Include(tag => tag.Synonyms)
             .ToListAsync(cancellationToken);
 
-        var categoryFilter = InputSanitizationService.SanitizeTag(query.Category);
+        string categoryFilter = InputSanitizationService.SanitizeTag(query.Category);
         if (!string.IsNullOrWhiteSpace(categoryFilter))
         {
-            var normalizedCategoryFilter = TagRouteSpec.NormalizeIdentityComponent(categoryFilter);
+            string normalizedCategoryFilter = TagRouteSpec.NormalizeIdentityComponent(categoryFilter);
             tags = [.. tags.Where(tag => string.Equals(
                 TagRouteSpec.NormalizeIdentityComponent(tag.Category),
                 normalizedCategoryFilter,
                 StringComparison.OrdinalIgnoreCase))];
         }
 
-        var subcategoryFilter = InputSanitizationService.SanitizeTag(query.Subcategory);
+        string subcategoryFilter = InputSanitizationService.SanitizeTag(query.Subcategory);
         if (!string.IsNullOrWhiteSpace(subcategoryFilter))
         {
-            var normalizedSubcategoryFilter = TagRouteSpec.NormalizeIdentityComponent(subcategoryFilter);
+            string normalizedSubcategoryFilter = TagRouteSpec.NormalizeIdentityComponent(subcategoryFilter);
             tags = [.. tags.Where(tag =>
                 tag.Subcategory is not null &&
                 string.Equals(
@@ -126,10 +126,10 @@ internal sealed class ListTags(
                     StringComparison.OrdinalIgnoreCase))];
         }
 
-        var searchFilter = InputSanitizationService.SanitizeTag(query.Search);
+        string searchFilter = InputSanitizationService.SanitizeTag(query.Search);
         if (!string.IsNullOrWhiteSpace(searchFilter))
         {
-            var parsedSearch = TryParseTagSearch(searchFilter);
+            (string Category, string? Subcategory, string Value)? parsedSearch = TryParseTagSearch(searchFilter);
 
             tags = [.. tags
                 .Where(tag =>
@@ -137,9 +137,9 @@ internal sealed class ListTags(
                     || tag.Synonyms.Any(synonym => MatchesTagSearch(synonym, parsedSearch, searchFilter)))];
         }
 
-        var familyMap = tags.SelectMany(tag => tag.Synonyms.Select(synonym => (Id: synonym.Id, CanonicalId: tag.Id))
-            .Append((Id: tag.Id, CanonicalId: tag.Id))).ToDictionary(item => item.Id, item => item.CanonicalId);
-        var tagIds = familyMap.Keys.ToArray();
+        Dictionary<Ulid, Ulid> familyMap = tags.SelectMany(tag => tag.Synonyms.Select(synonym => (synonym.Id, CanonicalId: tag.Id))
+            .Append((tag.Id, CanonicalId: tag.Id))).ToDictionary(item => item.Id, item => item.CanonicalId);
+        Ulid[] tagIds = [.. familyMap.Keys];
         var associations = await context.Stories
             .AsNoTracking()
             .Where(story => story.PublishedAt != null)
@@ -147,10 +147,10 @@ internal sealed class ListTags(
                 .Where(tag => tagIds.Contains(tag.Id))
                 .Select(tag => new { tag.Id, StoryId = story.Id }))
             .ToListAsync(cancellationToken);
-        var publishedStoryCounts = associations.GroupBy(item => familyMap[item.Id])
+        Dictionary<Ulid, int> publishedStoryCounts = associations.GroupBy(item => familyMap[item.Id])
             .ToDictionary(group => group.Key, group => group.Select(item => item.StoryId).Distinct().Count());
 
-        var proj = tags
+        IQueryable<ListTagsItem> proj = tags
             .Select(t => new ListTagsItem(
                 t.Id,
                 t.Category,
@@ -170,12 +170,12 @@ internal sealed class ListTags(
 
     private static (string Category, string? Subcategory, string Value)? TryParseTagSearch(string search)
     {
-        var parts = search.Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length is < 2 or > 3)
-        {
-            return null;
-        }
+        string[] parts = search.Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length is < 2 or > 3 ? null : ParseTagSearchParts(parts);
+    }
 
+    private static (string Category, string? Subcategory, string Value) ParseTagSearchParts(string[] parts)
+    {
         return parts.Length == 2
             ? (parts[0], null, parts[1])
             : (parts[0], parts[1], parts[2]);
@@ -183,18 +183,15 @@ internal sealed class ListTags(
 
     private static bool MatchesTagSearch(Tag tag, (string Category, string? Subcategory, string Value)? parsedSearch, string rawSearch)
     {
-        if (parsedSearch is { } parsed)
-        {
-            return TagCanonicalizationService.Matches(
+        return parsedSearch is { } parsed
+            ? TagCanonicalizationService.Matches(
                 parsed.Category,
                 parsed.Subcategory,
                 parsed.Value,
                 tag.Category,
                 tag.Subcategory,
-                tag.Value);
-        }
-
-        return tag.Value.StartsWith(rawSearch, StringComparison.OrdinalIgnoreCase) ||
+                tag.Value)
+            : tag.Value.StartsWith(rawSearch, StringComparison.OrdinalIgnoreCase) ||
                tag.Category.StartsWith(rawSearch, StringComparison.OrdinalIgnoreCase) ||
                (tag.Subcategory is not null && tag.Subcategory.StartsWith(rawSearch, StringComparison.OrdinalIgnoreCase));
     }
@@ -214,7 +211,7 @@ internal sealed class ListTags(
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = (await useCase.HandleAsync(query, cancellationToken))
+                Result<LinkedPagedCollection<ListTagsItem>> result = (await useCase.HandleAsync(query, cancellationToken))
                     .WithLinks(
                         linker,
                         Name,

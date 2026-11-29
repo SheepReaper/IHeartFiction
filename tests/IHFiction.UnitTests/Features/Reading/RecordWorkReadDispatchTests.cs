@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using IHFiction.FictionApi.Features.Reading;
+using IHFiction.SharedKernel.Infrastructure;
 
 using NSubstitute;
 
@@ -13,11 +14,11 @@ public sealed class RecordWorkReadDispatchTests
     [Fact]
     public async Task QualifiedAnonymousRead_PublishesDurableWorkReadRequest()
     {
-        var bus = Substitute.For<IMessageBus>();
-        var useCase = new RecordWorkRead(bus, TimeProvider.System);
-        var workId = Ulid.NewUlid();
+        IMessageBus bus = Substitute.For<IMessageBus>();
+        RecordWorkRead useCase = new(bus, TimeProvider.System);
+        Ulid workId = Ulid.NewUlid();
 
-        var result = await useCase.HandleAsync(
+        Result<RecordWorkRead.RecordWorkReadResponse> result = await useCase.HandleAsync(
             workId,
             new RecordWorkRead.RecordWorkReadBody(10, true),
             new ClaimsPrincipal(new ClaimsIdentity()),
@@ -36,10 +37,10 @@ public sealed class RecordWorkReadDispatchTests
     [Fact]
     public async Task UnqualifiedRead_DoesNotPublishWorkReadRequest()
     {
-        var bus = Substitute.For<IMessageBus>();
-        var useCase = new RecordWorkRead(bus, TimeProvider.System);
+        IMessageBus bus = Substitute.For<IMessageBus>();
+        RecordWorkRead useCase = new(bus, TimeProvider.System);
 
-        var result = await useCase.HandleAsync(
+        Result<RecordWorkRead.RecordWorkReadResponse> result = await useCase.HandleAsync(
             Ulid.NewUlid(),
             new RecordWorkRead.RecordWorkReadBody(9, true),
             new ClaimsPrincipal(new ClaimsIdentity()),

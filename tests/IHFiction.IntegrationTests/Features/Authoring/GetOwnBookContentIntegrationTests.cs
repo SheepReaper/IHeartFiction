@@ -5,6 +5,7 @@ using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Features.Authoring;
+using IHFiction.SharedKernel.Infrastructure;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,8 +29,8 @@ public sealed class GetOwnBookContentIntegrationTests : BaseIntegrationTest, ICo
         _workBodies = _scope.ServiceProvider.GetKeyedService<IMongoCollection<WorkBody>>(nameof(GetOwnBookContentIntegrationTests))
             ?? throw new Exception("WorkBodies collection not found");
 
-        var userService = new UserService(_dbContext);
-        var authorizationService = new AuthorizationService(_dbContext, userService);
+        UserService userService = new(_dbContext);
+        AuthorizationService authorizationService = new(_dbContext, userService);
 
         _useCase = new GetOwnBookContent(_workBodies, _dbContext, authorizationService);
     }
@@ -37,9 +38,10 @@ public sealed class GetOwnBookContentIntegrationTests : BaseIntegrationTest, ICo
     [Fact]
     public async Task HandleAsync_AllowsOwner_WhenBookAuthorsRelationIsMissing()
     {
-        var owner = new Author { Name = "Owner", UserId = Guid.NewGuid() };
+        Author owner = new() { Name = "Owner", UserId = Guid.NewGuid() };
 
-        var story = new Story
+        Story story = new()
+
         {
             Title = "Story A",
             Description = "Story A description",
@@ -47,7 +49,8 @@ public sealed class GetOwnBookContentIntegrationTests : BaseIntegrationTest, ICo
             OwnerId = owner.Id
         };
 
-        var book = new Book
+        Book book = new()
+
         {
             Title = "Book 1",
             Description = "Book 1 description",
@@ -65,9 +68,9 @@ public sealed class GetOwnBookContentIntegrationTests : BaseIntegrationTest, ICo
 
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var claimsPrincipal = BuildClaimsPrincipal(owner);
+        ClaimsPrincipal claimsPrincipal = BuildClaimsPrincipal(owner);
 
-        var result = await _useCase.HandleAsync(book.Id, claimsPrincipal, TestContext.Current.CancellationToken);
+        Result<GetOwnBookContent.GetOwnBookContentResponse> result = await _useCase.HandleAsync(book.Id, claimsPrincipal, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess, result.IsFailure ? result.DomainError.Description : "Expected success");
         Assert.Equal(book.Id, result.Value.Id);
@@ -77,10 +80,11 @@ public sealed class GetOwnBookContentIntegrationTests : BaseIntegrationTest, ICo
     [Fact]
     public async Task HandleAsync_ReturnsNotAuthorized_ForUnrelatedAuthor()
     {
-        var owner = new Author { Name = "Owner", UserId = Guid.NewGuid() };
-        var intruder = new Author { Name = "Intruder", UserId = Guid.NewGuid() };
+        Author owner = new() { Name = "Owner", UserId = Guid.NewGuid() };
+        Author intruder = new() { Name = "Intruder", UserId = Guid.NewGuid() };
 
-        var story = new Story
+        Story story = new()
+
         {
             Title = "Story B",
             Description = "Story B description",
@@ -88,7 +92,8 @@ public sealed class GetOwnBookContentIntegrationTests : BaseIntegrationTest, ICo
             OwnerId = owner.Id
         };
 
-        var book = new Book
+        Book book = new()
+
         {
             Title = "Book 1",
             Description = "Book 1 description",
@@ -105,9 +110,9 @@ public sealed class GetOwnBookContentIntegrationTests : BaseIntegrationTest, ICo
 
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var claimsPrincipal = BuildClaimsPrincipal(intruder);
+        ClaimsPrincipal claimsPrincipal = BuildClaimsPrincipal(intruder);
 
-        var result = await _useCase.HandleAsync(book.Id, claimsPrincipal, TestContext.Current.CancellationToken);
+        Result<GetOwnBookContent.GetOwnBookContentResponse> result = await _useCase.HandleAsync(book.Id, claimsPrincipal, TestContext.Current.CancellationToken);
 
         Assert.True(result.IsFailure);
         Assert.Equal(CommonErrors.Book.NotAuthorized, result.DomainError);
@@ -131,7 +136,11 @@ public sealed class GetOwnBookContentIntegrationTests : BaseIntegrationTest, ICo
 
     protected override async ValueTask DisposeAsyncCore()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
+
 
         await _dbContext.Database.CloseConnectionAsync();
         await _dbContext.Database.EnsureDeletedAsync();
@@ -144,8 +153,11 @@ public sealed class GetOwnBookContentIntegrationTests : BaseIntegrationTest, ICo
         await base.DisposeAsyncCore().ConfigureAwait(false);
     }
 
-    private static ClaimsPrincipal BuildClaimsPrincipal(Author author) =>
-        new(new ClaimsIdentity([
+    private static ClaimsPrincipal BuildClaimsPrincipal(Author author)
+    {
+        return new(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, author.UserId.ToString())
         ]));
+    }
+
 }

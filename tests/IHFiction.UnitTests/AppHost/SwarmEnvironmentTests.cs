@@ -1,4 +1,5 @@
 using FluentAssertions;
+
 using IHFiction.AppHost.Extensions;
 
 namespace IHFiction.UnitTests.AppHost;
@@ -8,7 +9,8 @@ public sealed class SwarmEnvironmentTests
     [Fact]
     public void ConnectionCleanup_RemovesBothAliasesAndDerivedProperties_PreservingServiceDiscovery()
     {
-        var environment = new Dictionary<string, string>
+        Dictionary<string, string> environment = new()
+
         {
             ["ConnectionStrings__fiction-db"] = "legacy",
             ["ConnectionStrings__fiction_db"] = "${POSTGRES_PASSWORD}",
@@ -35,10 +37,16 @@ public sealed class SwarmEnvironmentTests
     [InlineData("$$(cat /run/secrets/password)", false)]
     public void Publication_RejectsHostInterpolation_WithoutPrintingSecretValues(string value, bool reject)
     {
-        var action = () => SwarmEnvironment.ValidateNoInterpolation("fiction", new Dictionary<string, string> { ["Setting"] = value });
+        Action action = () => SwarmEnvironment.ValidateNoInterpolation("fiction", new Dictionary<string, string> { ["Setting"] = value });
         if (reject)
+        {
             action.Should().Throw<InvalidOperationException>().WithMessage("*fiction*Setting*").Which.Message.Should().NotContain(value);
+        }
         else
+        {
+
             action.Should().NotThrow();
+        }
+
     }
 }

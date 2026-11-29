@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Notifications.Domain;
 using IHFiction.FictionApi.Common;
@@ -42,12 +43,20 @@ internal sealed class RegisterOwnPushSubscription(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        if (!IsValid(body)) return InvalidSubscription;
+        if (!IsValid(body))
+        {
+            return InvalidSubscription;
+        }
 
-        var userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
-        if (userResult.IsFailure) return userResult.DomainError;
 
-        var subscription = await context.UserPushSubscriptions
+        Result<User> userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
+        if (userResult.IsFailure)
+        {
+            return userResult.DomainError;
+        }
+
+
+        UserPushSubscription? subscription = await context.UserPushSubscriptions
             .FirstOrDefaultAsync(candidate => candidate.Endpoint == body.Endpoint, cancellationToken);
 
         if (subscription is null)
@@ -75,10 +84,13 @@ internal sealed class RegisterOwnPushSubscription(
         return new RegisterOwnPushSubscriptionResponse(true);
     }
 
-    private static bool IsValid(RegisterOwnPushSubscriptionBody body) =>
-        !string.IsNullOrWhiteSpace(body.Endpoint)
+    private static bool IsValid(RegisterOwnPushSubscriptionBody body)
+    {
+        return !string.IsNullOrWhiteSpace(body.Endpoint)
         && !string.IsNullOrWhiteSpace(body.P256dhKey)
         && !string.IsNullOrWhiteSpace(body.AuthKey);
+    }
+
 
     public static string EndpointName => nameof(RegisterOwnPushSubscription);
 
@@ -88,14 +100,14 @@ internal sealed class RegisterOwnPushSubscription(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPut("notifications/push-subscription", async (
+            return builder.MapPut("notifications/push-subscription", static async (
                 [FromBody] RegisterOwnPushSubscriptionBody body,
                 RegisterOwnPushSubscription useCase,
                 LinkService linker,
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(body, claimsPrincipal, cancellationToken);
+                Result<RegisterOwnPushSubscriptionResponse> result = await useCase.HandleAsync(body, claimsPrincipal, cancellationToken);
                 return result
                     .WithLinks(linker, RegisterOwnPushSubscription.EndpointName, method: HttpMethods.Put)
                     .ToOkResult();

@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
+using IHFiction.Data.Notifications.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Infrastructure;
@@ -35,13 +37,21 @@ internal sealed class MarkOwnNotificationRead(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
-        if (userResult.IsFailure) return userResult.DomainError;
+        Result<User> userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
+        if (userResult.IsFailure)
+        {
+            return userResult.DomainError;
+        }
 
-        var delivery = await context.UserNotificationDeliveries
+
+        UserNotificationDelivery? delivery = await context.UserNotificationDeliveries
             .FirstOrDefaultAsync(candidate => candidate.UserId == userResult.Value.Id && candidate.NotificationId == id, cancellationToken);
 
-        if (delivery is null) return NotificationNotFound;
+        if (delivery is null)
+        {
+            return NotificationNotFound;
+        }
+
 
         delivery.ReadAt ??= timeProvider.GetUtcNow().UtcDateTime;
         await context.SaveChangesAsync(cancellationToken);
@@ -57,7 +67,7 @@ internal sealed class MarkOwnNotificationRead(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPost("me/notifications/{id:ulid}/read", async (
+            return builder.MapPost("me/notifications/{id:ulid}/read", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] MarkOwnNotificationReadQuery query,
                 MarkOwnNotificationRead useCase,
@@ -65,7 +75,7 @@ internal sealed class MarkOwnNotificationRead(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
+                Result<MarkOwnNotificationReadResponse> result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
                 return result
                     .WithLinks(linker, MarkOwnNotificationRead.EndpointName, method: HttpMethods.Post, values: [new KeyValuePair<string, string?>("id", id.ToString())])
                     .ToOkResult(query);

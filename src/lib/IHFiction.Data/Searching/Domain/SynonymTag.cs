@@ -7,7 +7,11 @@ public sealed class SynonymTag : Tag
     public Ulid CanonicalTagId { get; set; }
     public CanonicalTag CanonicalTag { get; set; } = default!;
 
-    public override Tag ResolveCanonical() => CanonicalTag;
+    public override Tag ResolveCanonical()
+    {
+        return CanonicalTag;
+    }
+
 
     [NotMapped]
     public IReadOnlyCollection<Tag> TagFamily => CanonicalTag.TagFamily;

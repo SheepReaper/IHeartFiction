@@ -310,24 +310,35 @@ Accept: application/json
 | `500 Internal Server Error` | Transient server error. | Retry with exponential backoff. |
 """;
 
-    public static byte[] GetReadContentSkillBytes() => Encoding.UTF8.GetBytes(ReadContentSkillMarkdown);
+    public static byte[] GetReadContentSkillBytes()
+    {
+        return Encoding.UTF8.GetBytes(ReadContentSkillMarkdown);
+    }
+
 
     public static string ReadContentSkillDigest =>
         $"sha256:{Convert.ToHexStringLower(SHA256.HashData(GetReadContentSkillBytes()))}";
 
-    public static AgentSkillsDiscoveryDocument CreateDiscoveryDocument() =>
-        CreateDiscoveryDocument((Uri?)null);
+    public static AgentSkillsDiscoveryDocument CreateDiscoveryDocument()
+    {
+        return CreateDiscoveryDocument((Uri?)null);
+    }
 
-    public static AgentSkillsDiscoveryDocument CreateDiscoveryDocument(Uri? baseUri) =>
-        CreateDiscoveryDocumentInternal(baseUri?.ToString());
+    public static AgentSkillsDiscoveryDocument CreateDiscoveryDocument(Uri? baseUri)
+    {
+        return CreateDiscoveryDocumentInternal(baseUri?.ToString());
+    }
 
     [SuppressMessage("Design", "CA1054:URI-like parameters should not be strings", Justification = "Overload with System.Uri is provided")]
-    public static AgentSkillsDiscoveryDocument CreateDiscoveryDocument(string? baseUrl) =>
-        CreateDiscoveryDocumentInternal(baseUrl);
+    public static AgentSkillsDiscoveryDocument CreateDiscoveryDocument(string? baseUrl)
+    {
+        return CreateDiscoveryDocumentInternal(baseUrl);
+    }
+
 
     private static AgentSkillsDiscoveryDocument CreateDiscoveryDocumentInternal(string? baseUrl)
     {
-        var url = string.IsNullOrWhiteSpace(baseUrl)
+        string url = string.IsNullOrWhiteSpace(baseUrl)
             ? ReadContentSkillRelativeUrl
             : $"{baseUrl.TrimEnd('/')}{ReadContentSkillRelativeUrl}";
 

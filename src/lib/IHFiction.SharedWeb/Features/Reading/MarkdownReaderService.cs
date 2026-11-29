@@ -20,20 +20,15 @@ public sealed class MarkdownReaderService(IPublishedWorkReader workReader)
         ArgumentNullException.ThrowIfNull(requestedMeta);
 
         if (!requestedMeta.IsDirectlyReadable
-            || !Ulid.TryParse(requestedWorkId, out var workId)
+            || !Ulid.TryParse(requestedWorkId, out Ulid workId)
             || requestedMeta.Id != workId)
         {
             return NoReadableContent;
         }
 
-        var contentResult = await workReader.GetPublishedWorkContentAsync(
+        Result<LinkedOfGetPublishedWorkContentResponse> contentResult = await workReader.GetPublishedWorkContentAsync(
             workId,
             cancellationToken: cancellationToken);
-        if (contentResult.IsFailure)
-        {
-            return contentResult.DomainError;
-        }
-
-        return new MarkdownReaderModel(workId.ToString(), contentResult.Value);
+        return contentResult.IsFailure ? (Result<MarkdownReaderModel>)contentResult.DomainError : (Result<MarkdownReaderModel>)new MarkdownReaderModel(workId.ToString(), contentResult.Value);
     }
 }

@@ -59,7 +59,7 @@ internal sealed class UploadStoryCover(
             return Errors.UnsupportedContentType;
         }
 
-        var authResult = await authorizationService.AuthorizeStoryAccessAsync(
+        Result<StoryAuthorizationResult> authResult = await authorizationService.AuthorizeStoryAccessAsync(
             id,
             claimsPrincipal,
             StoryAccessLevel.Edit,
@@ -70,16 +70,16 @@ internal sealed class UploadStoryCover(
             return authResult.DomainError;
         }
 
-        var (story, _, _) = authResult.Value;
+        (Story? story, Data.Authors.Domain.Author _, StoryPermissions _) = authResult.Value;
 
         byte[] content;
-        await using (var memoryStream = new MemoryStream())
+        await using (MemoryStream memoryStream = new())
         {
             await file.CopyToAsync(memoryStream, cancellationToken);
             content = memoryStream.ToArray();
         }
 
-        var existingCover = await context.StoryCovers
+        StoryCover? existingCover = await context.StoryCovers
             .SingleOrDefaultAsync(cover => cover.StoryId == story.Id, cancellationToken);
 
         if (existingCover is null)
@@ -123,7 +123,7 @@ internal sealed class UploadStoryCover(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPut("stories/{id:ulid}/cover", async (
+            return builder.MapPut("stories/{id:ulid}/cover", static async (
                 [FromRoute] Ulid id,
                 [FromForm] IFormFile file,
                 UploadStoryCover useCase,
@@ -131,7 +131,7 @@ internal sealed class UploadStoryCover(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, file, claimsPrincipal, cancellationToken);
+                Result<UploadStoryCoverResponse> result = await useCase.HandleAsync(id, file, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetStoryCover.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])

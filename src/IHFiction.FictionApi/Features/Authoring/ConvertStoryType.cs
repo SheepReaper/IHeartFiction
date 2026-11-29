@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
@@ -47,19 +48,37 @@ internal sealed class ConvertStoryType(
 
     public async Task<Result> HandleAsync(Ulid id, ConvertStoryTypeBody body, ClaimsPrincipal claimsPrincipal, CancellationToken cancellationToken)
     {
-        var authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
-        if (authorResult.IsFailure) return authorResult.DomainError;
-        var author = authorResult.Value;
+        Result<Author> authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
+        if (authorResult.IsFailure)
+        {
+            return authorResult.DomainError;
+        }
 
-        var story = await entityLoader.LoadStoryForConversionAsync(id, cancellationToken);
-        if (story is null) return CommonErrors.Story.NotFound;
 
-        if (story.OwnerId != author.Id) return Errors.NotAuthorized;
+        Author author = authorResult.Value;
 
-        var currentType = GetCurrentStoryType(story);
-        if (currentType == body.TargetType) return Errors.AlreadyAtTargetType;
+        Story? story = await entityLoader.LoadStoryForConversionAsync(id, cancellationToken);
+        if (story is null)
+        {
+            return CommonErrors.Story.NotFound;
+        }
 
-        return await PerformConversion(story, currentType == StoryType.New ? StoryType.SingleBody : currentType, body.TargetType!, cancellationToken);
+
+        if (story.OwnerId != author.Id)
+        {
+            return Errors.NotAuthorized;
+        }
+
+
+        string currentType = GetCurrentStoryType(story);
+        return currentType == body.TargetType
+            ? (Result)Errors.AlreadyAtTargetType
+            : await PerformConversion(story, NormalizeConversionSource(currentType), body.TargetType!, cancellationToken);
+    }
+
+    private static string NormalizeConversionSource(string currentType)
+    {
+        return currentType == StoryType.New ? StoryType.SingleBody : currentType;
     }
 
     private static string GetCurrentStoryType(Story story)
@@ -76,9 +95,9 @@ internal sealed class ConvertStoryType(
 
     private async Task<Result> PerformConversion(Story story, string currentType, string targetType, CancellationToken cancellationToken)
     {
-        var conversionPath = (currentType, targetType);
-        var strategy = context.Database.CreateExecutionStrategy();
-        var result = Result.Success();
+        (string currentType, string targetType) conversionPath = (currentType, targetType);
+        IExecutionStrategy strategy = context.Database.CreateExecutionStrategy();
+        Result result = Result.Success();
 
         Work? modifiedWork = null;
 
@@ -91,13 +110,17 @@ internal sealed class ConvertStoryType(
             _ => (() => Errors.InvalidConversionPath, (_) => Task.FromResult(false))
         };
 
-        var (converter, validator) = logic;
+        (Func<Result>? converter, Func<CancellationToken, Task<bool>>? validator) = logic;
 
         await strategy.ExecuteInTransactionAsync(async (ctx) =>
         {
             result = converter();
 
-            if (result.IsFailure) throw new InvalidOperationException("Conversion failed. Rolling back transaction.");
+            if (result.IsFailure)
+            {
+                throw new InvalidOperationException("Conversion failed. Rolling back transaction.");
+            }
+
 
             if (modifiedWork is Chapter chapter)
             {
@@ -105,7 +128,7 @@ internal sealed class ConvertStoryType(
                 // but continue so that relational story changes are saved below. Previously this
                 // returned early which skipped saving the relational context and resulted in no
                 // updates being persisted.
-                var r = await workBodies.UpdateOneAsync(
+                UpdateResult r = await workBodies.UpdateOneAsync(
                     wb => wb.Id == chapter.WorkBodyId,
                     Builders<WorkBody>.Update.SetOnInsert(wb => wb.Content, string.Empty),
                     new UpdateOptions { IsUpsert = true },
@@ -121,16 +144,28 @@ internal sealed class ConvertStoryType(
             await context.SaveChangesAsync(acceptAllChangesOnSuccess: false, ctx);
         }, async (ctx) =>
         {
-            if (result.IsFailure) return false;
+            if (result.IsFailure)
+            {
+                return false;
+            }
 
-            if (await validator.Invoke(ctx) && (modifiedWork is null || (modifiedWork is Chapter chapter && await workBodies.Find(wb => wb.Id == chapter.WorkBodyId).AnyAsync(ctx)))) return true;
+
+            if (await validator.Invoke(ctx) && (modifiedWork is null || (modifiedWork is Chapter chapter && await workBodies.Find(wb => wb.Id == chapter.WorkBodyId).AnyAsync(ctx))))
+            {
+                return true;
+            }
+
 
             result = CommonErrors.Database.SaveFailed;
 
             return false;
         }, cancellationToken);
 
-        if (result.IsFailure) return result;
+        if (result.IsFailure)
+        {
+            return result;
+        }
+
 
         context.ChangeTracker.AcceptAllChanges();
 
@@ -141,9 +176,13 @@ internal sealed class ConvertStoryType(
     {
         modifiedWork = null;
 
-        if (story.WorkBodyId is null) return Errors.UpgradeOneShotConditionNotMet;
+        if (story.WorkBodyId is null)
+        {
+            return Errors.UpgradeOneShotConditionNotMet;
+        }
 
-        var chapter = new Chapter { Title = "Chapter 1", StoryId = story.Id, WorkBodyId = story.WorkBodyId.Value, Owner = story.Owner };
+
+        Chapter chapter = new() { Title = "Chapter 1", StoryId = story.Id, WorkBodyId = story.WorkBodyId.Value, Owner = story.Owner };
 
         story.WorkBodyId = null;
         story.Chapters.Add(chapter);
@@ -159,9 +198,13 @@ internal sealed class ConvertStoryType(
     {
         modifiedWork = null;
 
-        if (story.Chapters.Count != 1) return Errors.DowngradeChapterConditionNotMet;
+        if (story.Chapters.Count != 1)
+        {
+            return Errors.DowngradeChapterConditionNotMet;
+        }
 
-        var chapter = story.Chapters[0];
+
+        Chapter chapter = story.Chapters[0];
 
         story.WorkBodyId = chapter.WorkBodyId;
         // chapter.WorkBodyId = ObjectId.Empty;
@@ -174,7 +217,7 @@ internal sealed class ConvertStoryType(
 
     private Result UpgradeChapteredToBookBased(Story story)
     {
-        var book = new Book { Title = "Book 1", StoryId = story.Id, Owner = story.Owner, Description = "Book 1 description" };
+        Book book = new() { Title = "Book 1", StoryId = story.Id, Owner = story.Owner, Description = "Book 1 description" };
 
         // Ensure owner is also in Authors
         if (!book.Authors.Any(a => a.Id == story.OwnerId))
@@ -184,7 +227,7 @@ internal sealed class ConvertStoryType(
 
         context.Books.Add(book);
 
-        foreach (var chapter in story.Chapters)
+        foreach (Chapter chapter in story.Chapters)
         {
             chapter.Book = book;
             chapter.StoryId = null;
@@ -197,11 +240,15 @@ internal sealed class ConvertStoryType(
 
     private Result DowngradeBookBasedToChaptered(Story story)
     {
-        if (story.Books.Count != 1) return Errors.DowngradeBookConditionNotMet;
+        if (story.Books.Count != 1)
+        {
+            return Errors.DowngradeBookConditionNotMet;
+        }
 
-        var book = story.Books[0];
 
-        foreach (var chapter in book.Chapters)
+        Book book = story.Books[0];
+
+        foreach (Chapter chapter in book.Chapters)
         {
             chapter.Book = null;
             chapter.StoryId = story.Id;
@@ -220,14 +267,14 @@ internal sealed class ConvertStoryType(
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
             return builder.MapPost("stories/{id:ulid}/convert",
-                async (
+                static async (
                     [FromRoute] Ulid id,
                     [FromBody] ConvertStoryTypeBody body,
                     ConvertStoryType useCase,
                     ClaimsPrincipal claimsPrincipal,
                     CancellationToken cancellationToken) =>
                 {
-                    var result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
+                    Result result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
 
                     return result.ToOkResult();
                 })

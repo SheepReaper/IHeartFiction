@@ -1,8 +1,5 @@
 using System.ComponentModel.DataAnnotations;
 
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-
 using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
@@ -15,6 +12,9 @@ using IHFiction.SharedKernel.Linking;
 using IHFiction.SharedKernel.Pagination;
 using IHFiction.SharedKernel.Searching;
 using IHFiction.SharedKernel.Sorting;
+
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace IHFiction.FictionApi.Features.Discovery;
 
@@ -76,7 +76,7 @@ internal sealed class ListAuthors(
         CancellationToken cancellationToken = default)
     {
         // Build the base query for authors with at least one published story
-        var authors = context.Authors
+        IQueryable<Author> authors = context.Authors
             .Include(a => a.Profile)
             .Include(a => a.Works)
             .Where(a => a.Works.Any(w => w is Story && w.PublishedAt != null))
@@ -89,7 +89,7 @@ internal sealed class ListAuthors(
         authors = authors.ApplySort<Author, ListAuthorsItem>(query);
 
         // Apply projection
-        var proj = authors
+        IQueryable<ListAuthorsItem> proj = authors
             .Select(a => new ListAuthorsItem(
                 a.Id,
                 a.Name,
@@ -108,7 +108,7 @@ internal sealed class ListAuthors(
 
     internal static List<LinkItem> BuildAuthorItemLinks(LinkService linker, ListAuthorsItem author)
     {
-        var authorId = author.Id.ToString();
+        string authorId = author.Id.ToString();
         return
         [
             linker.Create<GetAuthor>("self", HttpMethods.Get, [new("id", authorId)]),
@@ -128,7 +128,7 @@ internal sealed class ListAuthors(
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = (await useCase
+                Result<LinkedPagedCollection<ListAuthorsItem>> result = (await useCase
                     .HandleAsync(query, cancellationToken))
                     .WithLinks(
                         linker,

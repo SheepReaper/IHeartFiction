@@ -35,7 +35,7 @@ public sealed class MiddlewarePipelineExtensionsTests
     {
         IConfiguration configuration = new ConfigurationBuilder().Build();
 
-        var action = () => MiddlewarePipelineExtensions.BuildDiscoveryMetadataUri(
+        Func<string> action = () => MiddlewarePipelineExtensions.BuildDiscoveryMetadataUri(
             configuration,
             "/.well-known/openid-configuration");
 
@@ -53,20 +53,20 @@ public sealed class MiddlewarePipelineExtensionsTests
             })
             .Build();
 
-        var metadata = MiddlewarePipelineExtensions.CreateProtectedResourceMetadata(
+        MiddlewarePipelineExtensions.SiteOAuthProtectedResourceMetadata metadata = MiddlewarePipelineExtensions.CreateProtectedResourceMetadata(
             new Uri("https://www.example.test/"),
             configuration);
-        using var json = JsonDocument.Parse(JsonSerializer.Serialize(metadata));
+        using JsonDocument json = JsonDocument.Parse(JsonSerializer.Serialize(metadata));
 
         json.RootElement.GetProperty("resource").GetString()
             .Should().Be("https://www.example.test");
         json.RootElement.GetProperty("authorization_servers").EnumerateArray()
-            .Select(value => value.GetString())
+            .Select(static value => value.GetString())
             .Should().Equal("https://auth.example.test/realms/fiction");
         json.RootElement.GetProperty("scopes_supported").EnumerateArray()
-            .Select(value => value.GetString())
+            .Select(static value => value.GetString())
             .Should().Equal("openid", "profile", "fiction_api");
-        json.RootElement.EnumerateObject().Select(property => property.Name)
+        json.RootElement.EnumerateObject().Select(static property => property.Name)
             .Should().Equal("resource", "authorization_servers", "scopes_supported");
     }
 
@@ -80,7 +80,7 @@ public sealed class MiddlewarePipelineExtensionsTests
             })
             .Build();
 
-        var markdown = MiddlewarePipelineExtensions.CreateAuthMd(
+        string markdown = MiddlewarePipelineExtensions.CreateAuthMd(
             new Uri("https://api.example.test"),
             configuration);
 

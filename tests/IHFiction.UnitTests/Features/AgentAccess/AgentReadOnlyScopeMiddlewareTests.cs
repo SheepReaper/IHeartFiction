@@ -15,13 +15,13 @@ public sealed class AgentReadOnlyScopeMiddlewareTests
     [InlineData("HEAD")]
     public async Task InvokeAsync_AllowsSafeAgentRequests(string method)
     {
-        var nextCalled = false;
-        var middleware = new AgentReadOnlyScopeMiddleware(_ =>
+        bool nextCalled = false;
+        AgentReadOnlyScopeMiddleware middleware = new(_ =>
         {
             nextCalled = true;
             return Task.CompletedTask;
         });
-        var context = CreateAgentContext(method);
+        DefaultHttpContext context = CreateAgentContext(method);
 
         await middleware.InvokeAsync(context);
 
@@ -35,13 +35,13 @@ public sealed class AgentReadOnlyScopeMiddlewareTests
     [InlineData("PATCH")]
     public async Task InvokeAsync_RejectsAgentMutationRequests(string method)
     {
-        var nextCalled = false;
-        var middleware = new AgentReadOnlyScopeMiddleware(_ =>
+        bool nextCalled = false;
+        AgentReadOnlyScopeMiddleware middleware = new(_ =>
         {
             nextCalled = true;
             return Task.CompletedTask;
         });
-        var context = CreateAgentContext(method);
+        DefaultHttpContext context = CreateAgentContext(method);
 
         await middleware.InvokeAsync(context);
 
@@ -51,7 +51,7 @@ public sealed class AgentReadOnlyScopeMiddlewareTests
 
     private static DefaultHttpContext CreateAgentContext(string method)
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
         context.Request.Method = method;
         context.User = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString())],

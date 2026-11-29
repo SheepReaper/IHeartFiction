@@ -1,9 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.Serialization;
 
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
@@ -12,6 +10,9 @@ using IHFiction.FictionApi.Infrastructure;
 using IHFiction.SharedKernel.DataShaping;
 using IHFiction.SharedKernel.Infrastructure;
 using IHFiction.SharedKernel.Linking;
+
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace IHFiction.FictionApi.Features.Discovery;
 
@@ -60,19 +61,23 @@ internal sealed class GetAuthor(FictionDbContext context) : IUseCase, INameEndpo
         Ulid id,
         CancellationToken cancellationToken = default)
     {
-        var author = await context.Authors
+        Author? author = await context.Authors
             .Include(a => a.Works)
             .Where(a => a.Id == id)
             .AsNoTracking()
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (author is null) return CommonErrors.Author.NotFound;
+        if (author is null)
+        {
+            return CommonErrors.Author.NotFound;
+        }
 
-        var publishedStories = author.Works
+
+        IEnumerable<AuthorWorkItem> publishedStories = author.Works
             .Where(w => w is Story && w.PublishedAt != null)
             .Select(w => new AuthorWorkItem(w.Id, w.Title, w.PublishedAt, w.ReadCount));
 
-        var totalStories = author.Works.Count(w => w is Story);
+        int totalStories = author.Works.Count(w => w is Story);
 
         return new GetAuthorResponse(
             author.UserId,
@@ -98,16 +103,16 @@ internal sealed class GetAuthor(FictionDbContext context) : IUseCase, INameEndpo
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapGet("authors/{id:ulid}", async (
+            return builder.MapGet("authors/{id:ulid}", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] GetAuthorQuery query,
                 GetAuthor useCase,
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, cancellationToken);
+                Result<GetAuthorResponse> result = await useCase.HandleAsync(id, cancellationToken);
 
-                var okResult = result
+                IResult okResult = result
                     .WithLinks([
                         linker.Create<GetAuthor>("self", HttpMethods.Get, [new KeyValuePair<string, string?>("id", id.ToString())]),
                         linker.Create<ListPublishedStories>("stories", HttpMethods.Get, [new KeyValuePair<string, string?>(nameof(ListPublishedStories.ListPublishedStoriesQuery.AuthorId), id.ToString())])

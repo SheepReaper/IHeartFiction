@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
@@ -9,6 +10,8 @@ using IHFiction.FictionApi.Infrastructure;
 using IHFiction.SharedKernel.DataShaping;
 using IHFiction.SharedKernel.Infrastructure;
 using IHFiction.SharedKernel.Linking;
+
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace IHFiction.FictionApi.Features.AccountManagement;
 
@@ -51,17 +54,21 @@ internal sealed class GetOwnAuthorProfile(
     public async Task<Result<GetOwnAuthorProfileResponse>> HandleAsync(
         ClaimsPrincipal claimsPrincipal, CancellationToken cancellationToken = default)
     {
-        var authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
+        Result<Author> authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
 
-        if (authorResult.IsFailure) return authorResult.DomainError;
+        if (authorResult.IsFailure)
+        {
+            return authorResult.DomainError;
+        }
 
-        var entry = context.Entry(authorResult.Value);
 
-        var author = entry.Entity;
+        EntityEntry<Author> entry = context.Entry(authorResult.Value);
 
-        var works = entry.Collection(a => a.Works).Query().Where(w => w is Story);
+        Author author = entry.Entity;
 
-        var ownedWorks = works.Where(w => w.OwnerId == author.Id);
+        IQueryable<Work> works = entry.Collection(a => a.Works).Query().Where(w => w is Story);
+
+        IQueryable<Work> ownedWorks = works.Where(w => w.OwnerId == author.Id);
 
         return new GetOwnAuthorProfileResponse(
             author.Id,
@@ -86,14 +93,14 @@ internal sealed class GetOwnAuthorProfile(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapGet("me/author", async (
+            return builder.MapGet("me/author", static async (
                 [AsParameters] GetOwnAuthorProfileQuery query,
                 GetOwnAuthorProfile useCase,
                 LinkService linker,
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(claimsPrincipal, cancellationToken);
+                Result<GetOwnAuthorProfileResponse> result = await useCase.HandleAsync(claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetOwnAuthorProfile.EndpointName)

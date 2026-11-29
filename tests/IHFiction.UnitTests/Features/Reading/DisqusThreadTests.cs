@@ -1,6 +1,7 @@
 using IHFiction.SharedWeb.Configuration;
 using IHFiction.SharedWeb.Features.Reading;
 using IHFiction.SharedWeb.Services;
+
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,20 +16,20 @@ public sealed class DisqusThreadTests
     [Fact]
     public async Task ReusedComponent_UpdatesChangedThreadsWithoutReloadingUnchangedThread()
     {
-        var js = new DisqusRuntime();
-        var activator = new ThreadActivator();
-        await using var services = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder().Services
+        DisqusRuntime js = new();
+        ThreadActivator activator = new();
+        await using ServiceProvider services = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder().Services
             .AddSingleton<IJSRuntime>(js)
             .AddSingleton(Options.Create(new DisqusOptions { ShortName = "test-forum" }))
             .AddSingleton(new MetadataUrlService(Options.Create(new SiteUrlOptions { BaseUrl = new Uri("https://example.com") })))
             .AddSingleton<NavigationManager>(new TestNavigation())
             .AddSingleton<IComponentActivator>(activator)
             .AddRazorComponents().Services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(services, services.GetRequiredService<ILoggerFactory>());
+        await using HtmlRenderer renderer = new(services, services.GetRequiredService<ILoggerFactory>());
         await renderer.Dispatcher.InvokeAsync(async () =>
         {
             await renderer.RenderComponentAsync<DisqusThread>(Parameters("one", "/read/one"));
-            var component = activator.Component!;
+            TestThread component = activator.Component!;
             await component.HydrateAsync();
             await component.HydrateAsync();
             Assert.Single(js.Threads);
@@ -43,26 +44,46 @@ public sealed class DisqusThreadTests
         });
     }
 
-    private static ParameterView Parameters(string id, string url) => ParameterView.FromDictionary(
+    private static ParameterView Parameters(string id, string url)
+    {
+        return ParameterView.FromDictionary(
         new Dictionary<string, object?> { [nameof(DisqusThread.PageIdentifier)] = id, [nameof(DisqusThread.PageUrl)] = url });
+    }
+
 
     private sealed class TestThread : DisqusThread
     {
         [System.Diagnostics.CodeAnalysis.SetsRequiredMembers]
-        public TestThread() => PageIdentifier = string.Empty;
+        public TestThread()
+        {
+            PageIdentifier = string.Empty;
+        }
 
-        public Task HydrateAsync() => OnAfterRenderAsync(false);
+
+        public Task HydrateAsync()
+        {
+            return OnAfterRenderAsync(false);
+        }
+
     }
 
     private sealed class ThreadActivator : IComponentActivator
     {
         public TestThread? Component { get; private set; }
-        public IComponent CreateInstance(Type componentType) => Component = new TestThread();
+        public IComponent CreateInstance(Type componentType)
+        {
+            return Component = new TestThread();
+        }
+
     }
 
     private sealed class TestNavigation : NavigationManager
     {
-        public TestNavigation() => Initialize("https://example.com/", "https://example.com/read/one");
+        public TestNavigation()
+        {
+            Initialize("https://example.com/", "https://example.com/read/one");
+        }
+
     }
 
     private class DisqusState
@@ -84,11 +105,22 @@ public sealed class DisqusThreadTests
 
     private sealed class DisqusRuntime : DisqusState, IJSRuntime, IJSObjectReference
     {
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
-            InvokeCoreAsync<TValue>(identifier, CancellationToken.None, args);
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-            InvokeCoreAsync<TValue>(identifier, cancellationToken, args);
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            return InvokeCoreAsync<TValue>(identifier, CancellationToken.None, args);
+        }
 
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        {
+            return InvokeCoreAsync<TValue>(identifier, cancellationToken, args);
+        }
+
+
+        public ValueTask DisposeAsync()
+        {
+            return ValueTask.CompletedTask;
+        }
+
     }
 }

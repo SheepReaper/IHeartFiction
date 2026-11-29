@@ -17,12 +17,12 @@ public class ListAuthorsTests
     public void AuthorItem_CanBeCreated()
     {
         // Arrange
-        var authorId = Ulid.NewUlid();
-        var createdAt = DateTime.UtcNow;
-        var updatedAt = DateTime.UtcNow.AddMinutes(1);
+        Ulid authorId = Ulid.NewUlid();
+        DateTime createdAt = DateTime.UtcNow;
+        DateTime updatedAt = DateTime.UtcNow.AddMinutes(1);
 
         // Act
-        var item = new ListAuthors.ListAuthorsItem(
+        ListAuthors.ListAuthorsItem item = new(
             authorId,
             "John Doe",
             null,
@@ -47,14 +47,15 @@ public class ListAuthorsTests
     public void PaginatedCollectionResponse_CanBeCreated()
     {
         // Arrange
-        var authors = new List<ListAuthors.ListAuthorsItem>
-        {
+        List<ListAuthors.ListAuthorsItem> authors =
+
+        [
             new(Ulid.NewUlid(), "Author 1", null, "Bio 1", DateTime.UtcNow, DateTime.UtcNow, 3, 2),
             new(Ulid.NewUlid(), "Author 2", null, "Bio 2", DateTime.UtcNow, DateTime.UtcNow, 5, 4)
-        };
+        ];
 
         // Act
-        var response = new PagedCollection<ListAuthors.ListAuthorsItem>(
+        PagedCollection<ListAuthors.ListAuthorsItem> response = new(
             authors.AsQueryable(),
             25,  // TotalCount
             2,   // CurrentPage
@@ -74,10 +75,10 @@ public class ListAuthorsTests
     public void PaginatedCollectionResponse_WithFirstPage_HasCorrectPaginationFlags()
     {
         // Arrange
-        var authors = Array.Empty<ListAuthors.ListAuthorsItem>();
+        ListAuthors.ListAuthorsItem[] authors = Array.Empty<ListAuthors.ListAuthorsItem>();
 
         // Act
-        var response = new PagedCollection<ListAuthors.ListAuthorsItem>(
+        PagedCollection<ListAuthors.ListAuthorsItem> response = new(
             authors.AsQueryable(),
             15,
             1,
@@ -92,10 +93,10 @@ public class ListAuthorsTests
     public void PaginatedCollectionResponse_WithLastPage_HasCorrectPaginationFlags()
     {
         // Arrange
-        var authors = Array.Empty<ListAuthors.ListAuthorsItem>();
+        ListAuthors.ListAuthorsItem[] authors = Array.Empty<ListAuthors.ListAuthorsItem>();
 
         // Act
-        var response = new PagedCollection<ListAuthors.ListAuthorsItem>(
+        PagedCollection<ListAuthors.ListAuthorsItem> response = new(
             authors.AsQueryable(),
             15,
             2,

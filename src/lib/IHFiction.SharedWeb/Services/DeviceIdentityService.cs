@@ -8,10 +8,14 @@ public sealed class DeviceIdentityService(BrowserProtectedStorageService storage
 
     public async Task<string?> GetOrCreateAsync()
     {
-        var existing = await storage.GetAsync<string>(StorageKey);
-        if (!string.IsNullOrWhiteSpace(existing)) return existing;
+        string? existing = await storage.GetAsync<string>(StorageKey);
+        if (!string.IsNullOrWhiteSpace(existing))
+        {
+            return existing;
+        }
 
-        var created = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+
+        string created = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
         await storage.SetAsync(StorageKey, created);
         return created;
     }

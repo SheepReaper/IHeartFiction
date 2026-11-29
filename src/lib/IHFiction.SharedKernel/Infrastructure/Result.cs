@@ -55,13 +55,35 @@ public record Result : IDomainResult
         return result.IsSuccess;
     }
 
-    public bool ToBoolean() => IsSuccess;
+    public bool ToBoolean()
+    {
+        return IsSuccess;
+    }
 
-    public static Result Success() => new(true, DomainError.None);
 
-    public static Result<TValue> Success<TValue>(TValue value) => new(true, value, DomainError.None);
-    public static Result Failure(DomainError domainError) => new(false, domainError);
-    public static Result<TValue> Failure<TValue>(DomainError domainError) => new(false, default, domainError);
+    public static Result Success()
+    {
+        return new(true, DomainError.None);
+    }
+
+
+    public static Result<TValue> Success<TValue>(TValue value)
+    {
+        return new(true, value, DomainError.None);
+    }
+
+
+    public static Result Failure(DomainError domainError)
+    {
+        return new(false, domainError);
+    }
+
+
+    public static Result<TValue> Failure<TValue>(DomainError domainError)
+    {
+        return new(false, default, domainError);
+    }
+
 }
 
 [SuppressMessage("Sonar Bug", "S3453:Classes should not have only \"private\" constructors", Justification = "Must use factory methods")]
@@ -79,8 +101,26 @@ public sealed record Result<TValue> : Result, IDomainResult<TValue>
         Value = value;
     }
 
-    public static implicit operator Result<TValue>(TValue value) => Success(value);
-    public static implicit operator Result<TValue>(DomainError error) => Failure<TValue>(error);
-    public Result<TValue> FromTValue(TValue value) => Success(value);
-    public Result<TValue> FromDomainError(DomainError domainError) => Failure<TValue>(domainError);
+    public static implicit operator Result<TValue>(TValue value)
+    {
+        return Success(value);
+    }
+
+    public static implicit operator Result<TValue>(DomainError error)
+    {
+        return Failure<TValue>(error);
+    }
+
+
+    public Result<TValue> FromTValue(TValue value)
+    {
+        return Success(value);
+    }
+
+
+    public Result<TValue> FromDomainError(DomainError domainError)
+    {
+        return Failure<TValue>(domainError);
+    }
+
 }

@@ -23,7 +23,12 @@ public class BookEditorModel : INotifyPropertyChanged
         get;
         set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
         }
@@ -34,7 +39,12 @@ public class BookEditorModel : INotifyPropertyChanged
         get;
         set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
         }
@@ -45,9 +55,19 @@ public class BookEditorModel : INotifyPropertyChanged
         get;
         set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
-            if (_suppressDirty) return;
+            if (_suppressDirty)
+            {
+                return;
+            }
+
+
             DirtyStateChanged?.Invoke(this, new(field));
         }
     }
@@ -72,19 +92,42 @@ public class BookEditorModel : INotifyPropertyChanged
 
         PropertyChanged += (sender, args) =>
         {
-            if (_suppressDirty) return;
-            if (!Dirty) Dirty = true;
+            if (_suppressDirty)
+            {
+                return;
+            }
+
+
+            if (!Dirty)
+            {
+                Dirty = true;
+            }
+
         };
 
         Chapters.CollectionChanged += (sender, args) =>
         {
             // Handle chapter removal
             if ((args.Action == NotifyCollectionChangedAction.Remove || args.Action == NotifyCollectionChangedAction.Replace || args.Action == NotifyCollectionChangedAction.Reset) && args.OldItems is not null)
-                foreach (var oldItem in args.OldItems.Cast<ChapterEditorModel>()) oldItem.PropertyChanged -= ChaptersPropertyChanged;
+            {
+
+                foreach (ChapterEditorModel oldItem in args.OldItems.Cast<ChapterEditorModel>())
+                {
+                    oldItem.PropertyChanged -= ChaptersPropertyChanged;
+                }
+            }
 
             // Handle chapter addition
+
             if ((args.Action == NotifyCollectionChangedAction.Add || args.Action == NotifyCollectionChangedAction.Replace) && args.NewItems is not null)
-                foreach (var newItem in args.NewItems.Cast<ChapterEditorModel>()) newItem.PropertyChanged += ChaptersPropertyChanged;
+            {
+
+                foreach (ChapterEditorModel newItem in args.NewItems.Cast<ChapterEditorModel>())
+                {
+                    newItem.PropertyChanged += ChaptersPropertyChanged;
+                }
+            }
+
 
             OnPropertyChanged(nameof(Chapters));
         };
@@ -95,11 +138,23 @@ public class BookEditorModel : INotifyPropertyChanged
         string? title,
         string? description,
         int order = 0,
-        bool isPublished = false) => new(id, title, description, order, isPublished) { _suppressDirty = false };
+        bool isPublished = false)
+    {
+        return new(id, title, description, order, isPublished) { _suppressDirty = false };
+    }
 
-    public static BookEditorModel Create() => new(null, null, null, 0, false) { _suppressDirty = false };
 
-    public IAsyncDisposable SuppressDirty() => new SuppressDirtyContext(this);
+    public static BookEditorModel Create()
+    {
+        return new(null, null, null, 0, false) { _suppressDirty = false };
+    }
+
+
+    public IAsyncDisposable SuppressDirty()
+    {
+        return new SuppressDirtyContext(this);
+    }
+
 
     private sealed class SuppressDirtyContext : IAsyncDisposable
     {

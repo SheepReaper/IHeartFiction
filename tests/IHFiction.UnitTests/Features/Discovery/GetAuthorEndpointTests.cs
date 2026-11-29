@@ -4,6 +4,7 @@ using IHFiction.FictionApi.Features.Discovery;
 using IHFiction.SharedKernel.Infrastructure;
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace IHFiction.UnitTests.Features.Discovery;
 
@@ -17,8 +18,8 @@ public class GetAuthorEndpointTests
     public void EndpointHandler_WhenUseCaseReturnsSuccess_ReturnsOkResult()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var response = new GetAuthor.GetAuthorResponse(
+        Guid userId = Guid.NewGuid();
+        GetAuthor.GetAuthorResponse response = new(
             userId,
             "Test Author",
             null,
@@ -32,12 +33,12 @@ public class GetAuthorEndpointTests
         );
 
         // Act - Simulate the endpoint handler logic for success case
-        var successResult = Result.Success(response);
-        var httpResult = Results.Ok(successResult.Value);
+        Result<GetAuthor.GetAuthorResponse> successResult = Result.Success(response);
+        IResult httpResult = Results.Ok(successResult.Value);
 
         // Assert
         httpResult.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.Ok<GetAuthor.GetAuthorResponse>>();
-        var okResult = (Microsoft.AspNetCore.Http.HttpResults.Ok<GetAuthor.GetAuthorResponse>)httpResult;
+        Ok<GetAuthor.GetAuthorResponse> okResult = (Microsoft.AspNetCore.Http.HttpResults.Ok<GetAuthor.GetAuthorResponse>)httpResult;
         okResult.Value.Should().Be(response);
     }
 
@@ -45,7 +46,7 @@ public class GetAuthorEndpointTests
     public void EndpointHandler_WhenUseCaseReturnsFailure_ReturnsNotFoundResult()
     {
         // Arrange & Act - Simulate the endpoint handler logic for failure case
-        var httpResult = Results.NotFound();
+        IResult httpResult = Results.NotFound();
 
         // Assert
         httpResult.Should().BeOfType<Microsoft.AspNetCore.Http.HttpResults.NotFound>();
@@ -61,19 +62,20 @@ public class GetAuthorResponseTests
     public void Response_CanBeCreatedWithAllProperties()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var name = "Test Author";
-        var updatedAt = DateTime.UtcNow;
-        var deletedAt = DateTime.UtcNow.AddDays(1);
-        var profile = new GetAuthor.GaAuthorProfile("Test bio", []);
-        var works = new List<GetAuthor.AuthorWorkItem>
-        {
+        Guid userId = Guid.NewGuid();
+        string name = "Test Author";
+        DateTime updatedAt = DateTime.UtcNow;
+        DateTime deletedAt = DateTime.UtcNow.AddDays(1);
+        GetAuthor.GaAuthorProfile profile = new("Test bio", []);
+        List<GetAuthor.AuthorWorkItem> works =
+
+        [
             new(Ulid.NewUlid(), "Work 1", DateTime.Now),
             new(Ulid.NewUlid(), "Work 2", DateTime.Now)
-        };
+        ];
 
         // Act
-        var response = new GetAuthor.GetAuthorResponse(userId, name, null, updatedAt.AddDays(-1), updatedAt, deletedAt, profile, works, 2);
+        GetAuthor.GetAuthorResponse response = new(userId, name, null, updatedAt.AddDays(-1), updatedAt, deletedAt, profile, works, 2);
 
         // Assert
         response.UserId.Should().Be(userId);

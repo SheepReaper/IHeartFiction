@@ -35,7 +35,7 @@ public static class DataShapingService
         ArgumentNullException.ThrowIfNull(propertyNames);
         ArgumentNullException.ThrowIfNull(writeProperties);
 
-        var propertyNameSet = new HashSet<string>(propertyNames, StringComparer.OrdinalIgnoreCase);
+        HashSet<string> propertyNameSet = new(propertyNames, StringComparer.OrdinalIgnoreCase);
         RegisteredPropertyNames[typeof(TItem)] = propertyNameSet;
 
         ObjectShapers[typeof(TItem)] = (obj, fieldSet) =>
@@ -48,7 +48,7 @@ public static class DataShapingService
 
         ObjectShapers[typeof(Linked<TItem>)] = (obj, fieldSet) =>
         {
-            var linked = (Linked<TItem>)obj;
+            Linked<TItem> linked = (Linked<TItem>)obj;
             IDictionary<string, object?> shaped = new ExpandoObject();
             HashSet<string>? activeFields = fieldSet.Count > 0 ? fieldSet : null;
 
@@ -63,7 +63,7 @@ public static class DataShapingService
 
         ObjectShapers[typeof(LinkedPagedCollection<TItem>)] = (obj, fieldSet) =>
         {
-            var page = (LinkedPagedCollection<TItem>)obj;
+            LinkedPagedCollection<TItem> page = (LinkedPagedCollection<TItem>)obj;
             IDictionary<string, object?> shaped = new ExpandoObject();
             HashSet<string>? activeFields = fieldSet.Count > 0 ? fieldSet : null;
 
@@ -73,8 +73,8 @@ public static class DataShapingService
             }
             else
             {
-                var shapedList = new List<ExpandoObject>();
-                foreach (var item in page.Data)
+                List<ExpandoObject> shapedList = [];
+                foreach (Linked<TItem>? item in page.Data)
                 {
                     if (item is null)
                     {
@@ -88,7 +88,7 @@ public static class DataShapingService
                     }
                     else
                     {
-                        foreach (var propName in propertyNames.Where(propName => activeFields is null || activeFields.Contains(propName)))
+                        foreach (string? propName in propertyNames.Where(propName => activeFields is null || activeFields.Contains(propName)))
                         {
                             shapedItem.Add(propName, null);
                         }
@@ -110,7 +110,11 @@ public static class DataShapingService
         };
     }
 
-    public static bool HasRegisteredShaper<T>() => HasRegisteredShaper(typeof(T));
+    public static bool HasRegisteredShaper<T>()
+    {
+        return HasRegisteredShaper(typeof(T));
+    }
+
 
     public static bool HasRegisteredShaper(Type type)
     {
@@ -118,7 +122,11 @@ public static class DataShapingService
         return RegisteredPropertyNames.ContainsKey(type) || ObjectShapers.ContainsKey(type);
     }
 
-    public static ExpandoObject ShapeObject(object data, string? fields) => ShapeData(data, fields);
+    public static ExpandoObject ShapeObject(object data, string? fields)
+    {
+        return ShapeData(data, fields);
+    }
+
 
     public static ExpandoObject ShapeData<T>(T data, string? fields)
     {
@@ -129,12 +137,12 @@ public static class DataShapingService
             return alreadyShaped;
         }
 
-        var fieldSet = fields?
+        HashSet<string> fieldSet = fields?
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
 
-        var runtimeType = data.GetType();
-        if (ObjectShapers.TryGetValue(runtimeType, out var registeredShaper))
+        Type runtimeType = data.GetType();
+        if (ObjectShapers.TryGetValue(runtimeType, out Func<object, HashSet<string>, ExpandoObject>? registeredShaper))
         {
             return registeredShaper(data, fieldSet);
         }
@@ -142,17 +150,17 @@ public static class DataShapingService
         // If the root object is Linked<Inner>, flatten it so callers get inner properties at top-level
         if (runtimeType.IsGenericType && runtimeType.GetGenericTypeDefinition() == typeof(Linked<>))
         {
-            var innerType = runtimeType.GetGenericArguments()[0];
-            var valueProp = runtimeType.GetProperty("Value");
-            var linksProp = runtimeType.GetProperty("Links");
+            Type innerType = runtimeType.GetGenericArguments()[0];
+            PropertyInfo? valueProp = runtimeType.GetProperty("Value");
+            PropertyInfo? linksProp = runtimeType.GetProperty("Links");
 
-            var valueObj = valueProp?.GetValue(data);
+            object? valueObj = valueProp?.GetValue(data);
 
             IDictionary<string, object?> shapedInner = new ExpandoObject();
 
             if (valueObj is not null)
             {
-                var innerProperties = PropertiesCache.GetOrAdd(
+                PropertyInfo[] innerProperties = PropertiesCache.GetOrAdd(
                     innerType,
                     t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance));
 
@@ -161,7 +169,7 @@ public static class DataShapingService
                     innerProperties = [.. innerProperties.Where(p => fieldSet.Contains(p.Name))];
                 }
 
-                foreach (var innerProperty in innerProperties)
+                foreach (PropertyInfo innerProperty in innerProperties)
                 {
                     shapedInner.Add(innerProperty.Name, innerProperty.GetValue(valueObj));
                 }
@@ -180,13 +188,13 @@ public static class DataShapingService
             runtimeType,
             t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance));
 
-        var shapesLinkedCollection = propertyInfos.Any(property =>
+        bool shapesLinkedCollection = propertyInfos.Any(property =>
         {
-            var enumerable = property.PropertyType.IsGenericType && property.PropertyType.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+            Type? enumerable = property.PropertyType.IsGenericType && property.PropertyType.GetGenericTypeDefinition() == typeof(IEnumerable<>)
                 ? property.PropertyType
                 : property.PropertyType.GetInterfaces().FirstOrDefault(candidate =>
                     candidate.IsGenericType && candidate.GetGenericTypeDefinition() == typeof(IEnumerable<>));
-            var elementType = enumerable?.GetGenericArguments()[0];
+            Type? elementType = enumerable?.GetGenericArguments()[0];
             return elementType is { IsGenericType: true } && elementType.GetGenericTypeDefinition() == typeof(Linked<>);
         });
 
@@ -204,27 +212,27 @@ public static class DataShapingService
 
             // if property type is any IEnumerable<T> where T is Linked<InnerType>, project each element to ExpandoObject
             // that glues the links property to the inner object properties
-            var enumerableInterface = property.PropertyType.IsGenericType && property.PropertyType.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+            Type? enumerableInterface = property.PropertyType.IsGenericType && property.PropertyType.GetGenericTypeDefinition() == typeof(IEnumerable<>)
                 ? property.PropertyType
                 : property.PropertyType.GetInterfaces().FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
 
             bool handled = false;
             if (enumerableInterface is not null)
             {
-                var enumElementType = enumerableInterface.GetGenericArguments()[0];
+                Type enumElementType = enumerableInterface.GetGenericArguments()[0];
                 if (enumElementType.IsGenericType && enumElementType.GetGenericTypeDefinition() == typeof(Linked<>))
                 {
                     handled = true;
 
-                    var list = (IEnumerable<object?>?)property.GetValue(data);
+                    IEnumerable<object?>? list = (IEnumerable<object?>?)property.GetValue(data);
                     if (list is null)
                     {
                         value = null;
                     }
                     else
                     {
-                        var innerType = enumElementType.GetGenericArguments()[0];
-                        var innerProperties = PropertiesCache.GetOrAdd(
+                        Type innerType = enumElementType.GetGenericArguments()[0];
+                        PropertyInfo[] innerProperties = PropertiesCache.GetOrAdd(
                             innerType,
                             t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance));
                         if (fieldSet.Count != 0)
@@ -232,13 +240,13 @@ public static class DataShapingService
                             innerProperties = [.. innerProperties.Where(innerProperty => fieldSet.Contains(innerProperty.Name))];
                         }
 
-                        var shapedList = new List<ExpandoObject>();
+                        List<ExpandoObject> shapedList = [];
 
                         // reflection helpers on the Linked<> wrapper
-                        var linkedValueProp = enumElementType.GetProperty("Value");
-                        var linksProperty = enumElementType.GetProperty("Links");
+                        PropertyInfo? linkedValueProp = enumElementType.GetProperty("Value");
+                        PropertyInfo? linksProperty = enumElementType.GetProperty("Links");
 
-                        foreach (var item in list)
+                        foreach (object? item in list)
                         {
                             if (item is null)
                             {
@@ -248,12 +256,12 @@ public static class DataShapingService
                             IDictionary<string, object?> shapedItem = new ExpandoObject();
 
                             // extract the inner value from the Linked<> wrapper
-                            var innerObj = linkedValueProp?.GetValue(item);
+                            object? innerObj = linkedValueProp?.GetValue(item);
 
                             // add inner properties (if present)
                             if (innerObj is not null)
                             {
-                                foreach (var innerProperty in innerProperties)
+                                foreach (PropertyInfo innerProperty in innerProperties)
                                 {
                                     shapedItem.Add(innerProperty.Name, innerProperty.GetValue(innerObj));
                                 }
@@ -261,7 +269,7 @@ public static class DataShapingService
                             else
                             {
                                 // if inner object is null, still create the keys with null values
-                                foreach (var innerProperty in innerProperties)
+                                foreach (PropertyInfo innerProperty in innerProperties)
                                 {
                                     shapedItem.Add(innerProperty.Name, null);
                                 }
@@ -283,37 +291,37 @@ public static class DataShapingService
 
             if (!handled && property.PropertyType.IsGenericType && property.PropertyType.GetGenericTypeDefinition() == typeof(Linked<>))
             {
-                var linkedValue = property.GetValue(data);
+                object? linkedValue = property.GetValue(data);
                 if (linkedValue is null)
                 {
                     value = null;
                 }
                 else
                 {
-                    var innerType = property.PropertyType.GetGenericArguments()[0];
-                    var innerProperties = PropertiesCache.GetOrAdd(
+                    Type innerType = property.PropertyType.GetGenericArguments()[0];
+                    PropertyInfo[] innerProperties = PropertiesCache.GetOrAdd(
                         innerType,
                         t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance));
 
                     IDictionary<string, object?> shapedItem = new ExpandoObject();
 
                     // reflection helpers on the Linked<> wrapper
-                    var valueProp = property.PropertyType.GetProperty("Value");
-                    var linksProp = property.PropertyType.GetProperty("Links");
+                    PropertyInfo? valueProp = property.PropertyType.GetProperty("Value");
+                    PropertyInfo? linksProp = property.PropertyType.GetProperty("Links");
 
-                    var innerObj = valueProp?.GetValue(linkedValue);
+                    object? innerObj = valueProp?.GetValue(linkedValue);
 
                     // add inner properties
                     if (innerObj is not null)
                     {
-                        foreach (var innerProperty in innerProperties)
+                        foreach (PropertyInfo innerProperty in innerProperties)
                         {
                             shapedItem.Add(innerProperty.Name, innerProperty.GetValue(innerObj));
                         }
                     }
                     else
                     {
-                        foreach (var innerProperty in innerProperties)
+                        foreach (PropertyInfo innerProperty in innerProperties)
                         {
                             shapedItem.Add(innerProperty.Name, null);
                         }
@@ -331,24 +339,24 @@ public static class DataShapingService
             if (!handled && property.PropertyType.IsArray && property.PropertyType.GetElementType() is { } elementType
                 && elementType.IsGenericType && elementType.GetGenericTypeDefinition() == typeof(Linked<>))
             {
-                var array = (Array?)property.GetValue(data);
+                Array? array = (Array?)property.GetValue(data);
                 if (array is null)
                 {
                     value = null;
                 }
                 else
                 {
-                    var innerType = elementType.GetGenericArguments()[0];
-                    var innerProperties = PropertiesCache.GetOrAdd(
+                    Type innerType = elementType.GetGenericArguments()[0];
+                    PropertyInfo[] innerProperties = PropertiesCache.GetOrAdd(
                         innerType,
                         t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance));
 
-                    var shapedList = new List<ExpandoObject>();
+                    List<ExpandoObject> shapedList = [];
 
-                    var linkedValueProp = elementType.GetProperty("Value");
-                    var linksProperty = elementType.GetProperty("Links");
+                    PropertyInfo? linkedValueProp = elementType.GetProperty("Value");
+                    PropertyInfo? linksProperty = elementType.GetProperty("Links");
 
-                    foreach (var item in array)
+                    foreach (object? item in array)
                     {
                         if (item is null)
                         {
@@ -357,19 +365,19 @@ public static class DataShapingService
 
                         IDictionary<string, object?> shapedItem = new ExpandoObject();
 
-                        var innerObj = linkedValueProp?.GetValue(item);
+                        object? innerObj = linkedValueProp?.GetValue(item);
 
                         // add inner properties
                         if (innerObj is not null)
                         {
-                            foreach (var innerProperty in innerProperties)
+                            foreach (PropertyInfo innerProperty in innerProperties)
                             {
                                 shapedItem.Add(innerProperty.Name, innerProperty.GetValue(innerObj));
                             }
                         }
                         else
                         {
-                            foreach (var innerProperty in innerProperties)
+                            foreach (PropertyInfo innerProperty in innerProperties)
                             {
                                 shapedItem.Add(innerProperty.Name, null);
                             }
@@ -402,7 +410,7 @@ public static class DataShapingService
     {
         ArgumentNullException.ThrowIfNull(data);
 
-        var fieldSet = fields?
+        HashSet<string> fieldSet = fields?
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
 
@@ -448,7 +456,7 @@ public static class DataShapingService
             return query;
         }
 
-        var fieldSet = fields
+        HashSet<string> fieldSet = fields
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -457,59 +465,51 @@ public static class DataShapingService
             return query;
         }
 
-        var postProjectionCollector = new PostProjectionMemberCollector(typeof(T));
+        PostProjectionMemberCollector postProjectionCollector = new(typeof(T));
         postProjectionCollector.Visit(query.Expression);
-        foreach (var memberName in postProjectionCollector.AccessedMembers)
+        foreach (string memberName in postProjectionCollector.AccessedMembers)
         {
             fieldSet.Add(memberName);
         }
 
-        var rewriter = new ProjectionPruningVisitor(typeof(T), fieldSet);
-        var rewritten = rewriter.Visit(query.Expression);
+        ProjectionPruningVisitor rewriter = new(typeof(T), fieldSet);
+        Expression rewritten = rewriter.Visit(query.Expression);
 
-        if (rewriter.HasRewrittenProjection)
-        {
-            return query.Provider.CreateQuery<T>(rewritten);
-        }
-
-        return TryAppendEntityMemberInitProjection(query, fieldSet);
+        return rewriter.HasRewrittenProjection
+            ? query.Provider.CreateQuery<T>(rewritten)
+            : TryAppendEntityMemberInitProjection(query, fieldSet);
     }
 
     private static IQueryable<T> TryAppendEntityMemberInitProjection<T>(IQueryable<T> query, HashSet<string> fieldSet)
     {
-        var targetType = typeof(T);
-        var parameterlessCtor = targetType.GetConstructor(Type.EmptyTypes);
+        Type targetType = typeof(T);
+        ConstructorInfo? parameterlessCtor = targetType.GetConstructor(Type.EmptyTypes);
         if (parameterlessCtor is null)
         {
             return query;
         }
 
-        var writableProps = PropertiesCache.GetOrAdd(
+        PropertyInfo[] writableProps = [.. PropertiesCache.GetOrAdd(
                 targetType,
                 t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance))
-            .Where(p => p.CanRead && p.CanWrite)
-            .ToArray();
+            .Where(p => p.CanRead && p.CanWrite)];
 
         if (writableProps.Length == 0)
         {
             return query;
         }
 
-        var keptProps = writableProps
-            .Where((p, index) => ShouldKeepMember(p.Name, index, p.PropertyType, fieldSet))
-            .ToArray();
+        PropertyInfo[] keptProps = [.. writableProps.Where((p, index) => ShouldKeepMember(p.Name, index, p.PropertyType, fieldSet))];
 
         if (keptProps.Length == 0 || keptProps.Length == writableProps.Length)
         {
             return query;
         }
 
-        var param = Expression.Parameter(targetType, "e");
-        var bindings = keptProps
-            .Select(p => (MemberBinding)Expression.Bind(p, Expression.Property(param, p)))
-            .ToArray();
+        ParameterExpression param = Expression.Parameter(targetType, "e");
+        MemberBinding[] bindings = [.. keptProps.Select(p => (MemberBinding)Expression.Bind(p, Expression.Property(param, p)))];
 
-        var selector = Expression.Lambda<Func<T, T>>(
+        Expression<Func<T, T>> selector = Expression.Lambda<Func<T, T>>(
             Expression.MemberInit(Expression.New(parameterlessCtor), bindings),
             param);
 
@@ -533,27 +533,17 @@ public static class DataShapingService
             return true;
         }
 
-        var underlyingType = Nullable.GetUnderlyingType(memberType) ?? memberType;
-        if (underlyingType == typeof(Ulid))
-        {
-            return true;
-        }
-
-        if (memberName.Equals("HasContent", StringComparison.OrdinalIgnoreCase) ||
+        Type underlyingType = Nullable.GetUnderlyingType(memberType) ?? memberType;
+        return underlyingType == typeof(Ulid) || memberName.Equals("HasContent", StringComparison.OrdinalIgnoreCase) ||
             memberName.Equals("HasChapters", StringComparison.OrdinalIgnoreCase) ||
-            memberName.Equals("HasBooks", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return false;
+            memberName.Equals("HasBooks", StringComparison.OrdinalIgnoreCase);
     }
 
     private sealed class PostProjectionMemberCollector(Type targetType) : ExpressionVisitor
     {
         private bool _hasFoundProjectionSelect;
 
-        public HashSet<string> AccessedMembers { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> AccessedMembers { get; } = [with(StringComparer.OrdinalIgnoreCase)];
 
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
@@ -567,7 +557,7 @@ public static class DataShapingService
             }
 
             // Visit outer arguments (such as OrderBy/Where lambdas) before recursing into the source queryable
-            for (var i = 1; i < node.Arguments.Count; i++)
+            for (int i = 1; i < node.Arguments.Count; i++)
             {
                 Visit(node.Arguments[i]);
             }
@@ -607,19 +597,19 @@ public static class DataShapingService
                 return base.VisitNew(node);
             }
 
-            var parameters = node.Constructor.GetParameters();
+            ParameterInfo[] parameters = node.Constructor.GetParameters();
             if (parameters.Length == 0 || parameters.Length != node.Arguments.Count)
             {
                 return base.VisitNew(node);
             }
 
-            var newArgs = new Expression[node.Arguments.Count];
-            var changed = false;
+            Expression[] newArgs = new Expression[node.Arguments.Count];
+            bool changed = false;
 
-            for (var i = 0; i < parameters.Length; i++)
+            for (int i = 0; i < parameters.Length; i++)
             {
-                var param = parameters[i];
-                var paramName = param.Name ?? string.Empty;
+                ParameterInfo param = parameters[i];
+                string paramName = param.Name ?? string.Empty;
 
                 if (ShouldKeepMember(paramName, i, param.ParameterType, fieldSet) ||
                     !CanReplaceWithSqlConstant(param.ParameterType))
@@ -644,14 +634,14 @@ public static class DataShapingService
                 return base.VisitMemberInit(node);
             }
 
-            var newExpr = (NewExpression)VisitNew(node.NewExpression);
-            var keptBindings = new List<MemberBinding>(node.Bindings.Count);
-            var changed = !ReferenceEquals(newExpr, node.NewExpression);
+            NewExpression newExpr = (NewExpression)VisitNew(node.NewExpression);
+            List<MemberBinding> keptBindings = [with(node.Bindings.Count)];
+            bool changed = !ReferenceEquals(newExpr, node.NewExpression);
 
-            for (var i = 0; i < node.Bindings.Count; i++)
+            for (int i = 0; i < node.Bindings.Count; i++)
             {
-                var binding = node.Bindings[i];
-                var memberType = binding.Member switch
+                MemberBinding binding = node.Bindings[i];
+                Type memberType = binding.Member switch
                 {
                     PropertyInfo prop => prop.PropertyType,
                     FieldInfo field => field.FieldType,
@@ -674,7 +664,7 @@ public static class DataShapingService
 
         private static bool CanReplaceWithSqlConstant(Type type)
         {
-            var underlying = Nullable.GetUnderlyingType(type) ?? type;
+            Type underlying = Nullable.GetUnderlyingType(type) ?? type;
             return underlying == typeof(string) ||
                    underlying == typeof(bool) ||
                    underlying == typeof(int) ||
@@ -706,7 +696,7 @@ public static class DataShapingService
                 return Expression.Constant(DateTimeOffset.UnixEpoch, typeof(DateTimeOffset));
             }
 
-            var defaultValue = type.IsValueType ? Activator.CreateInstance(type) : null;
+            object? defaultValue = type.IsValueType ? Activator.CreateInstance(type) : null;
             return Expression.Constant(defaultValue, type);
         }
     }
@@ -720,15 +710,22 @@ public static class DataShapingService
 
     public static void EnsureValid<T>(string? fields)
     {
-        if (!TryValidate<T>(fields, out var errors))
+        if (!TryValidate<T>(fields, out ValidationResult? errors))
         {
             throw new ValidationException(errors, null, null);
         }
     }
 
-    public static bool Validate<T>(IDataShapingSupport request) => TryValidate<T>(request, out _);
+    public static bool Validate<T>(IDataShapingSupport request)
+    {
+        return TryValidate<T>(request, out _);
+    }
 
-    public static bool Validate<T>(string? fields) => TryValidate<T>(fields, out _);
+    public static bool Validate<T>(string? fields)
+    {
+        return TryValidate<T>(fields, out _);
+    }
+
 
     public static bool TryValidate<T>(IDataShapingSupport request, [NotNullWhen(false)] out ValidationResult? errors)
     {
@@ -737,8 +734,11 @@ public static class DataShapingService
         return TryValidate<T>(request.Fields, out errors);
     }
 
-    public static bool TryValidate<T>(string? fields, [NotNullWhen(false)] out ValidationResult? errors) =>
-        TryValidate(typeof(T), fields, out errors);
+    public static bool TryValidate<T>(string? fields, [NotNullWhen(false)] out ValidationResult? errors)
+    {
+        return TryValidate(typeof(T), fields, out errors);
+    }
+
 
     public static bool TryValidate(Type type, object? fields, [NotNullWhen(false)] out ValidationResult? errors)
     {
@@ -767,7 +767,7 @@ public static class DataShapingService
             return true;
         }
 
-        var fieldSet = fields
+        HashSet<string> fieldSet = fields
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
 
@@ -777,7 +777,7 @@ public static class DataShapingService
             return false;
         }
 
-        if (RegisteredPropertyNames.TryGetValue(type, out var validNames))
+        if (RegisteredPropertyNames.TryGetValue(type, out IReadOnlySet<string>? validNames))
         {
             string[] invalidRegisteredFields = [.. fieldSet.Where(field => !validNames.Contains(field))];
             if (invalidRegisteredFields.Length > 0)

@@ -20,14 +20,15 @@ public class ListStoryChaptersTests
     public void CollectionResponse_WithMultipleChapters_CanBeCreated()
     {
         // Arrange
-        var chapters = new List<ListPublishedStoryChapters.ListPublishedStoryChaptersItem>
-        {
+        List<ListPublishedStoryChapters.ListPublishedStoryChaptersItem> chapters =
+
+        [
             new(Ulid.NewUlid(), "Chapter 1", 0, DateTime.UtcNow, DateTime.UtcNow, DateTime.UtcNow, true, 1000),
             new(Ulid.NewUlid(), "Chapter 2", 1, DateTime.UtcNow, DateTime.UtcNow, DateTime.UtcNow, false, 0) // Published chapters only
-        };
+        ];
 
         // Act
-        var response = new CollectionResponse<ListPublishedStoryChapters.ListPublishedStoryChaptersItem>(chapters.AsQueryable());
+        CollectionResponse<ListPublishedStoryChapters.ListPublishedStoryChaptersItem> response = new(chapters.AsQueryable());
 
         // Assert
         Assert.Equal(2, response.Data.Count());
@@ -39,13 +40,14 @@ public class ListStoryChaptersTests
     public void CollectionResponse_WithSingleChapter_CanBeCreated()
     {
         // Arrange
-        var chapters = new List<ListPublishedStoryChapters.ListPublishedStoryChaptersItem>
-        {
+        List<ListPublishedStoryChapters.ListPublishedStoryChaptersItem> chapters =
+
+        [
             new(Ulid.NewUlid(), "Chapter 1", 0, DateTime.UtcNow, DateTime.UtcNow, DateTime.UtcNow, true, 1000)
-        };
+        ];
 
         // Act
-        var response = new CollectionResponse<ListPublishedStoryChapters.ListPublishedStoryChaptersItem>(chapters.AsQueryable());
+        CollectionResponse<ListPublishedStoryChapters.ListPublishedStoryChaptersItem> response = new(chapters.AsQueryable());
 
         // Assert
         Assert.Single(response.Data);
@@ -56,34 +58,34 @@ public class ListStoryChaptersTests
     public void WithLinks_ForStoryChapters_IncludesStoryIdRouteValue()
     {
         // Arrange
-        var storyId = Ulid.NewUlid();
-        var chapter = new ListPublishedStoryChapters.ListPublishedStoryChaptersItem(
+        Ulid storyId = Ulid.NewUlid();
+        ListPublishedStoryChapters.ListPublishedStoryChaptersItem chapter = new(
             Ulid.NewUlid(), "Chapter 1", 0, DateTime.UtcNow, DateTime.UtcNow, DateTime.UtcNow, true, 1000);
-        var paged = new PagedCollection<ListPublishedStoryChapters.ListPublishedStoryChaptersItem>(
+        PagedCollection<ListPublishedStoryChapters.ListPublishedStoryChaptersItem> paged = new(
             new[] { chapter }.AsQueryable(),
             1,
             1,
             10);
-        var linker = CreateLinkService();
+        LinkService linker = CreateLinkService();
 
         // Act
-        var linked = paged.WithLinks(
+        LinkedPagedCollection<ListPublishedStoryChapters.ListPublishedStoryChaptersItem> linked = paged.WithLinks(
             linker,
             ListPublishedStoryChapters.EndpointName,
-            item => new Linked<ListPublishedStoryChapters.ListPublishedStoryChaptersItem>(item, Enumerable.Empty<LinkItem>()),
+            static item => new Linked<ListPublishedStoryChapters.ListPublishedStoryChaptersItem>(item, Enumerable.Empty<LinkItem>()),
             new ListPublishedStoryChapters.ListPublishedStoryChaptersQuery(),
             routeValues: [new KeyValuePair<string, string?>("id", storyId.ToString())]);
 
         // Assert
-        var selfLink = Assert.Single(linked.Links);
+        LinkItem selfLink = Assert.Single(linked.Links);
         Assert.Equal("self", selfLink.Rel);
         Assert.Equal($"https://example.test/stories/{storyId}/chapters?page=1&pageSize=10", selfLink.Href);
     }
 
     private static LinkService CreateLinkService()
     {
-        var linkGenerator = new StoryChaptersLinkGenerator();
-        var httpContextAccessor = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        StoryChaptersLinkGenerator linkGenerator = new();
+        HttpContextAccessor httpContextAccessor = new() { HttpContext = new DefaultHttpContext() };
 
         return new LinkService(linkGenerator, httpContextAccessor);
     }
@@ -96,14 +98,16 @@ public class ListStoryChaptersTests
             PathString pathBase = default,
             FragmentString fragment = default,
             LinkOptions? options = null)
-            => GetPathByAddress(
-                httpContext: null,
-                address,
-                values,
-                ambientValues: null,
-                pathBase,
-                fragment,
-                options);
+        {
+            return GetPathByAddress(
+                        httpContext: null,
+                        address,
+                        values,
+                        ambientValues: null,
+                        pathBase,
+                        fragment,
+                        options);
+        }
 
         public override string? GetPathByAddress<TAddress>(
             HttpContext? httpContext,
@@ -113,7 +117,9 @@ public class ListStoryChaptersTests
             PathString? pathBase = null,
             FragmentString fragment = default,
             LinkOptions? options = null)
-            => null;
+        {
+            return null;
+        }
 
         public override string? GetUriByAddress<TAddress>(
             TAddress address,
@@ -123,16 +129,19 @@ public class ListStoryChaptersTests
             PathString pathBase = default,
             FragmentString fragment = default,
             LinkOptions? options = null)
-            => GetUriByAddress(
-                httpContext: null,
-                address,
-                values,
-                ambientValues: null,
-                scheme,
-                host,
-                pathBase,
-                fragment,
-                options);
+        {
+            return GetUriByAddress(
+                        httpContext: null,
+                        address,
+                        values,
+                        ambientValues: null,
+                        scheme,
+                        host,
+                        pathBase,
+                        fragment,
+                        options);
+        }
+
 
         public override string? GetUriByAddress<TAddress>(
             HttpContext? httpContext,
@@ -145,11 +154,15 @@ public class ListStoryChaptersTests
             FragmentString fragment = default,
             LinkOptions? options = null)
         {
-            if (!values.TryGetValue("id", out var id) || string.IsNullOrWhiteSpace(id?.ToString()))
-                return null;
+            if (!values.TryGetValue("id", out object? id) || string.IsNullOrWhiteSpace(id?.ToString()))
+            {
 
-            var page = values[nameof(IPaginationSupport.Page)];
-            var pageSize = values[nameof(IPaginationSupport.PageSize)];
+                return null;
+            }
+
+
+            object? page = values[nameof(IPaginationSupport.Page)];
+            object? pageSize = values[nameof(IPaginationSupport.PageSize)];
 
             return $"https://example.test/stories/{id}/chapters?page={page}&pageSize={pageSize}";
         }

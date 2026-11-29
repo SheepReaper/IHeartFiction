@@ -16,25 +16,22 @@ internal static class BrowserReportParser
 
     public static IReadOnlyList<BrowserReport> DeserializeReports(string? contentType, string body)
     {
-        var mediaType = GetMediaType(contentType);
+        string? mediaType = GetMediaType(contentType);
 
         if (string.Equals(mediaType, LegacyCspReportMediaType, StringComparison.OrdinalIgnoreCase))
         {
-            var report = JsonSerializer.Deserialize<CspReportLegacy>(body, ReportJsonOptions);
+            CspReportLegacy? report = JsonSerializer.Deserialize<CspReportLegacy>(body, ReportJsonOptions);
             return report?.CspReport is null ? [] : [report.ToModernReport()];
         }
 
-        if (string.Equals(mediaType, ReportsJsonMediaType, StringComparison.OrdinalIgnoreCase))
-        {
-            return JsonSerializer.Deserialize<BrowserReport[]>(body, ReportJsonOptions) ?? [];
-        }
-
-        return [];
+        return string.Equals(mediaType, ReportsJsonMediaType, StringComparison.OrdinalIgnoreCase)
+            ? JsonSerializer.Deserialize<BrowserReport[]>(body, ReportJsonOptions) ?? []
+            : (IReadOnlyList<BrowserReport>)[];
     }
 
     public static bool IsSupportedContentType(string? contentType)
     {
-        var mediaType = GetMediaType(contentType);
+        string? mediaType = GetMediaType(contentType);
         return string.Equals(mediaType, LegacyCspReportMediaType, StringComparison.OrdinalIgnoreCase)
             || string.Equals(mediaType, ReportsJsonMediaType, StringComparison.OrdinalIgnoreCase);
     }
@@ -46,7 +43,7 @@ internal static class BrowserReportParser
             return null;
         }
 
-        var separatorIndex = contentType.IndexOf(';', StringComparison.Ordinal);
+        int separatorIndex = contentType.IndexOf(';', StringComparison.Ordinal);
         return separatorIndex < 0
             ? contentType.Trim()
             : contentType[..separatorIndex].Trim();

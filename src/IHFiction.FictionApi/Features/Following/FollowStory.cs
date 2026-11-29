@@ -1,8 +1,10 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Notifications.Domain;
+using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Features.Discovery;
@@ -33,18 +35,31 @@ internal sealed class FollowStory(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
-        if (userResult.IsFailure) return userResult.DomainError;
+        Result<User> userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
+        if (userResult.IsFailure)
+        {
+            return userResult.DomainError;
+        }
 
-        var story = await context.Stories
+
+        Story? story = await context.Stories
             .AsNoTracking()
             .FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
 
-        if (story is null) return CommonErrors.Story.NotFound;
-        if (!story.IsPublished) return CommonErrors.Story.NotPublished;
+        if (story is null)
+        {
+            return CommonErrors.Story.NotFound;
+        }
 
-        var user = userResult.Value;
-        var existing = await context.UserStoryFollows
+
+        if (!story.IsPublished)
+        {
+            return CommonErrors.Story.NotPublished;
+        }
+
+
+        User user = userResult.Value;
+        UserStoryFollow? existing = await context.UserStoryFollows
             .FirstOrDefaultAsync(follow => follow.UserId == user.Id && follow.StoryId == id, cancellationToken);
 
         if (existing is null)
@@ -69,7 +84,7 @@ internal sealed class FollowStory(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPost("stories/{id:ulid}/follow", async (
+            return builder.MapPost("stories/{id:ulid}/follow", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] FollowStoryQuery query,
                 FollowStory useCase,
@@ -77,7 +92,7 @@ internal sealed class FollowStory(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
+                Result<FollowStoryResponse> result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
                 return result
                     .WithLinks(linker, GetPublishedStory.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])
                     .ToOkResult(query);
@@ -109,18 +124,31 @@ internal sealed class UnfollowStory(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
-        if (userResult.IsFailure) return userResult.DomainError;
+        Result<User> userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
+        if (userResult.IsFailure)
+        {
+            return userResult.DomainError;
+        }
 
-        var story = await context.Stories
+
+        Story? story = await context.Stories
             .AsNoTracking()
             .FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
 
-        if (story is null) return CommonErrors.Story.NotFound;
-        if (!story.IsPublished) return CommonErrors.Story.NotPublished;
+        if (story is null)
+        {
+            return CommonErrors.Story.NotFound;
+        }
 
-        var user = userResult.Value;
-        var existing = await context.UserStoryFollows
+
+        if (!story.IsPublished)
+        {
+            return CommonErrors.Story.NotPublished;
+        }
+
+
+        User user = userResult.Value;
+        UserStoryFollow? existing = await context.UserStoryFollows
             .FirstOrDefaultAsync(follow => follow.UserId == user.Id && follow.StoryId == id, cancellationToken);
 
         if (existing is not null)
@@ -140,7 +168,7 @@ internal sealed class UnfollowStory(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapDelete("stories/{id:ulid}/follow", async (
+            return builder.MapDelete("stories/{id:ulid}/follow", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] UnfollowStoryQuery query,
                 UnfollowStory useCase,
@@ -148,7 +176,7 @@ internal sealed class UnfollowStory(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
+                Result<UnfollowStoryResponse> result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
                 return result
                     .WithLinks(linker, GetPublishedStory.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])
                     .ToOkResult(query);
@@ -178,16 +206,29 @@ internal sealed class FollowStoryForDevice(FictionDbContext context) : IUseCase,
         string? deviceId,
         CancellationToken cancellationToken = default)
     {
-        if (!DeviceIdHeader.IsValid(deviceId)) return CommonErrors.Device.InvalidIdentifier;
+        if (!DeviceIdHeader.IsValid(deviceId))
+        {
+            return CommonErrors.Device.InvalidIdentifier;
+        }
 
-        var story = await context.Stories
+
+        Story? story = await context.Stories
             .AsNoTracking()
             .FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
 
-        if (story is null) return CommonErrors.Story.NotFound;
-        if (!story.IsPublished) return CommonErrors.Story.NotPublished;
+        if (story is null)
+        {
+            return CommonErrors.Story.NotFound;
+        }
 
-        var existing = await context.DeviceStoryFollows
+
+        if (!story.IsPublished)
+        {
+            return CommonErrors.Story.NotPublished;
+        }
+
+
+        DeviceStoryFollow? existing = await context.DeviceStoryFollows
             .FirstOrDefaultAsync(follow => follow.DeviceId == deviceId && follow.StoryId == id, cancellationToken);
 
         if (existing is null)
@@ -212,7 +253,7 @@ internal sealed class FollowStoryForDevice(FictionDbContext context) : IUseCase,
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPost("stories/{id:ulid}/follow/device", async (
+            return builder.MapPost("stories/{id:ulid}/follow/device", static async (
                 [FromRoute] Ulid id,
                 [FromHeader(Name = DeviceIdHeader.Name)] string? deviceId,
                 [AsParameters] FollowStoryForDeviceQuery query,
@@ -220,7 +261,7 @@ internal sealed class FollowStoryForDevice(FictionDbContext context) : IUseCase,
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, deviceId, cancellationToken);
+                Result<FollowStoryForDeviceResponse> result = await useCase.HandleAsync(id, deviceId, cancellationToken);
                 return result
                     .WithLinks(linker, GetPublishedStory.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])
                     .ToOkResult(query);
@@ -250,16 +291,29 @@ internal sealed class UnfollowStoryForDevice(FictionDbContext context) : IUseCas
         string? deviceId,
         CancellationToken cancellationToken = default)
     {
-        if (!DeviceIdHeader.IsValid(deviceId)) return CommonErrors.Device.InvalidIdentifier;
+        if (!DeviceIdHeader.IsValid(deviceId))
+        {
+            return CommonErrors.Device.InvalidIdentifier;
+        }
 
-        var story = await context.Stories
+
+        Story? story = await context.Stories
             .AsNoTracking()
             .FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
 
-        if (story is null) return CommonErrors.Story.NotFound;
-        if (!story.IsPublished) return CommonErrors.Story.NotPublished;
+        if (story is null)
+        {
+            return CommonErrors.Story.NotFound;
+        }
 
-        var existing = await context.DeviceStoryFollows
+
+        if (!story.IsPublished)
+        {
+            return CommonErrors.Story.NotPublished;
+        }
+
+
+        DeviceStoryFollow? existing = await context.DeviceStoryFollows
             .FirstOrDefaultAsync(follow => follow.DeviceId == deviceId && follow.StoryId == id, cancellationToken);
 
         if (existing is not null)
@@ -281,7 +335,7 @@ internal sealed class UnfollowStoryForDevice(FictionDbContext context) : IUseCas
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapDelete("stories/{id:ulid}/follow/device", async (
+            return builder.MapDelete("stories/{id:ulid}/follow/device", static async (
                 [FromRoute] Ulid id,
                 [FromHeader(Name = DeviceIdHeader.Name)] string? deviceId,
                 [AsParameters] UnfollowStoryForDeviceQuery query,
@@ -289,7 +343,7 @@ internal sealed class UnfollowStoryForDevice(FictionDbContext context) : IUseCas
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, deviceId, cancellationToken);
+                Result<UnfollowStoryForDeviceResponse> result = await useCase.HandleAsync(id, deviceId, cancellationToken);
                 return result
                     .WithLinks(linker, GetPublishedStory.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])
                     .ToOkResult(query);

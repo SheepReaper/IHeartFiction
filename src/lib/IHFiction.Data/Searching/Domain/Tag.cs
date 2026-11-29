@@ -10,14 +10,18 @@ public abstract class Tag : DomainUlidEntityWithTimestamp
     public string Value { get; set; } = default!;
     public string NormalizedKey { get; private set; } = default!;
 
-    private ICollection<Work>? _works;
-    public ICollection<Work> Works => _works ??= [];
 
-    public virtual Tag ResolveCanonical() => this;
+    public ICollection<Work> Works => field ??= [];
+
+    public virtual Tag ResolveCanonical()
+    {
+        return this;
+    }
+
 
     public static CanonicalTag CreateCanonical(string category, string? subcategory, string value)
     {
-        var tag = new CanonicalTag();
+        CanonicalTag tag = new();
         tag.Rename(category, subcategory, value);
         return tag;
     }
@@ -30,7 +34,8 @@ public abstract class Tag : DomainUlidEntityWithTimestamp
     {
         ArgumentNullException.ThrowIfNull(canonicalTag);
 
-        var tag = new SynonymTag
+        SynonymTag tag = new()
+
         {
             CanonicalTag = canonicalTag,
             CanonicalTagId = canonicalTag.Id
@@ -52,15 +57,23 @@ public abstract class Tag : DomainUlidEntityWithTimestamp
 
     public static string BuildNormalizedKey(string category, string? subcategory, string value)
     {
-        static string Normalize(string component) => string.Concat(
+        static string Normalize(string component)
+        {
+            return string.Concat(
             component.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant));
+        }
 
-        var components = string.IsNullOrWhiteSpace(subcategory)
-            ? new[] { category, value }
+
+        string[] components = string.IsNullOrWhiteSpace(subcategory)
+            ? [category, value]
             : [category, subcategory, value];
 
         return string.Join(':', components.Select(Normalize));
     }
 
-    public override string ToString() => Subcategory is null ? $"{Category}:{Value}" : $"{Category}:{Subcategory}:{Value}";
+    public override string ToString()
+    {
+        return Subcategory is null ? $"{Category}:{Value}" : $"{Category}:{Subcategory}:{Value}";
+    }
+
 }

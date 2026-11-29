@@ -16,14 +16,14 @@ internal sealed class TagCanonicalizationMiddleware(RequestDelegate next)
         TagLandingRequestContext requestContext)
     {
         if ((!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
-            || !context.Request.Path.StartsWithSegments(Prefix.TrimEnd('/'), out var remaining)
+            || !context.Request.Path.StartsWithSegments(Prefix.TrimEnd('/'), out PathString remaining)
             || !remaining.HasValue)
         {
             await next(context);
             return;
         }
 
-        var requestedSpec = remaining.Value?.TrimStart('/');
+        string? requestedSpec = remaining.Value?.TrimStart('/');
         if (string.IsNullOrWhiteSpace(requestedSpec))
         {
             await next(context);
@@ -35,7 +35,7 @@ internal sealed class TagCanonicalizationMiddleware(RequestDelegate next)
 
         if (requestContext.Resolution is { IsSuccess: true, Value: not null })
         {
-            var canonicalPath = TagRouteSpec.BuildPath(requestContext.Resolution.Value.CanonicalSpec);
+            string canonicalPath = TagRouteSpec.BuildPath(requestContext.Resolution.Value.CanonicalSpec);
             if (!string.Equals(context.Request.Path.Value, canonicalPath, StringComparison.Ordinal))
             {
                 await Results.LocalRedirect(
@@ -55,13 +55,13 @@ internal sealed class TagCanonicalizationMiddleware(RequestDelegate next)
                 "InvalidSpec" => StatusCodes.Status400BadRequest,
                 _ => StatusCodes.Status502BadGateway
             };
-            var markdown = MarkdownRequestNegotiator.PrefersMarkdown(context.Request);
+            bool markdown = MarkdownRequestNegotiator.PrefersMarkdown(context.Request);
             context.Response.ContentType = markdown ? "text/markdown; charset=utf-8" : "text/html; charset=utf-8";
             context.Response.Headers.Vary = "Accept";
             context.Response.Headers["X-Robots-Tag"] = "noindex";
             if (!HttpMethods.IsHead(context.Request.Method))
             {
-                var description = failure.DomainError.Description ?? "Unable to resolve the requested tags.";
+                string description = failure.DomainError.Description ?? "Unable to resolve the requested tags.";
                 await context.Response.WriteAsync(markdown
                     ? $"# Tag page unavailable\n\n{description}\n"
                     : $"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex\"><title>Tag page unavailable</title></head><body><main><h1>Tag page unavailable</h1><p>{WebUtility.HtmlEncode(description)}</p><a href=\"/tags\">Browse tags</a></main></body></html>", context.RequestAborted);

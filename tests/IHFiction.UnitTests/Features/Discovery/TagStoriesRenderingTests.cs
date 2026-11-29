@@ -11,6 +11,7 @@ using IHFiction.SharedWeb.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -21,12 +22,12 @@ public sealed class TagStoriesRenderingTests
     [Fact]
     public async Task TagStories_RendersStoriesHeadingAndMetadataWithoutHardcodedFanfiction()
     {
-        var capture = new TagStoriesCapture();
-        using var handler = new TagStoriesApiHandler();
-        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://example.test") };
-        var apiClient = new FictionApiClient(client);
+        TagStoriesCapture capture = new();
+        using TagStoriesApiHandler handler = new();
+        using HttpClient client = new(handler) { BaseAddress = new Uri("https://example.test") };
+        FictionApiClient apiClient = new(client);
 
-        var builder = WebApplication.CreateBuilder();
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Services.AddRazorComponents();
         builder.Services.AddSingleton<IComponentActivator>(capture);
         builder.Services.AddSingleton<NavigationManager, TestNavigation>();
@@ -36,12 +37,12 @@ public sealed class TagStoriesRenderingTests
         builder.Services.AddSingleton(new TagService(apiClient));
         builder.Services.AddSingleton(new StoryDiscoveryService(apiClient));
 
-        await using var provider = builder.Services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        await using ServiceProvider provider = builder.Services.BuildServiceProvider();
+        await using HtmlRenderer renderer = new(provider, provider.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<TagStories>(ParameterView.FromDictionary(
+            HtmlRootComponent component = await renderer.RenderComponentAsync<TagStories>(ParameterView.FromDictionary(
                 new Dictionary<string, object?> { [nameof(TagStories.TagSpec)] = "genre:isekai" }));
             return component.ToHtmlString();
         });
@@ -56,8 +57,8 @@ public sealed class TagStoriesRenderingTests
         Assert.Contains("href=\"/tags\"", html);
         Assert.Contains("Browse by Tag", html);
 
-        using var schemaDoc = JsonDocument.Parse(JsonSerializer.Serialize(capture.Schema));
-        var collectionPage = schemaDoc.RootElement[1];
+        using JsonDocument schemaDoc = JsonDocument.Parse(JsonSerializer.Serialize(capture.Schema));
+        JsonElement collectionPage = schemaDoc.RootElement[1];
         Assert.Equal("isekai Stories", collectionPage.GetProperty("name").GetString());
         Assert.Equal("isekai Stories", collectionPage.GetProperty("mainEntity").GetProperty("name").GetString());
     }
@@ -65,21 +66,21 @@ public sealed class TagStoriesRenderingTests
     [Fact]
     public async Task StoryList_WhenScopedToAuthor_OmitsBrowseByTagButton()
     {
-        using var handler = new TagStoriesApiHandler();
-        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://example.test") };
-        var apiClient = new FictionApiClient(client);
+        using TagStoriesApiHandler handler = new();
+        using HttpClient client = new(handler) { BaseAddress = new Uri("https://example.test") };
+        FictionApiClient apiClient = new(client);
 
-        var builder = WebApplication.CreateBuilder();
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Services.AddRazorComponents();
         builder.Services.AddSingleton<NavigationManager, TestNavigation>();
         builder.Services.AddSingleton(new StoryDiscoveryService(apiClient));
 
-        await using var provider = builder.Services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        await using ServiceProvider provider = builder.Services.BuildServiceProvider();
+        await using HtmlRenderer renderer = new(provider, provider.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<StoryList>(ParameterView.FromDictionary(
+            HtmlRootComponent component = await renderer.RenderComponentAsync<StoryList>(ParameterView.FromDictionary(
                 new Dictionary<string, object?>
                 {
                     [nameof(StoryList.AuthorId)] = Ulid.NewUlid().ToString(),
@@ -96,10 +97,10 @@ public sealed class TagStoriesRenderingTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            string path = request.RequestUri?.AbsolutePath ?? string.Empty;
             if (path.StartsWith("/tags/resolve", StringComparison.OrdinalIgnoreCase))
             {
-                var payload = JsonSerializer.Serialize(new
+                string payload = JsonSerializer.Serialize(new
                 {
                     canonicalSpec = "genre:isekai",
                     requiresRedirect = false,
@@ -125,7 +126,7 @@ public sealed class TagStoriesRenderingTests
                 });
             }
 
-            var storiesPayload = JsonSerializer.Serialize(new
+            string storiesPayload = JsonSerializer.Serialize(new
             {
                 data = Array.Empty<object>(),
                 currentPage = 1,
@@ -146,7 +147,11 @@ public sealed class TagStoriesRenderingTests
 
     private sealed class TestNavigation : NavigationManager
     {
-        public TestNavigation() => Initialize("https://example.test/", "https://example.test/tags/genre:isekai");
+        public TestNavigation()
+        {
+            Initialize("https://example.test/", "https://example.test/tags/genre:isekai");
+        }
+
     }
 
     private sealed class TagStoriesCapture : IComponentActivator
@@ -155,13 +160,17 @@ public sealed class TagStoriesRenderingTests
         public string? Description { get; set; }
         public object? Schema { get; set; }
 
-        public IComponent CreateInstance(Type componentType) => componentType switch
+        public IComponent CreateInstance(Type componentType)
         {
-            _ when componentType == typeof(TagStories) => new TagStories(),
-            _ when componentType == typeof(StoryList) => new StoryList(),
-            _ when componentType == typeof(AppBreadcrumbs) => new AppBreadcrumbs(),
-            _ => new ParameterSink(this, componentType)
-        };
+            return componentType switch
+            {
+                _ when componentType == typeof(TagStories) => new TagStories(),
+                _ when componentType == typeof(StoryList) => new StoryList(),
+                _ when componentType == typeof(AppBreadcrumbs) => new AppBreadcrumbs(),
+                _ => new ParameterSink(this, componentType)
+            };
+        }
+
     }
 
     private sealed class ParameterSink(TagStoriesCapture capture, Type componentType) : IComponent

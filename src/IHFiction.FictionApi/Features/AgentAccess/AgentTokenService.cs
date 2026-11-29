@@ -24,23 +24,28 @@ internal sealed class AgentTokenService : IDisposable
     {
         _options = options.Value;
         if (string.IsNullOrWhiteSpace(_options.SigningKeyPem))
-            throw new InvalidOperationException("AgentAuth:SigningKeyPem must be configured.");
+        {
 
-        var activeAlgorithm = ECDsa.Create();
+            throw new InvalidOperationException("AgentAuth:SigningKeyPem must be configured.");
+        }
+
+
+        ECDsa activeAlgorithm = ECDsa.Create();
         activeAlgorithm.ImportFromPem(_options.SigningKeyPem);
         _securityKey = new ECDsaSecurityKey(activeAlgorithm) { KeyId = _options.SigningKeyId };
         _verificationKeys.Add((activeAlgorithm, _securityKey));
 
-        foreach (var previous in _options.PreviousVerificationKeys)
+        foreach (AgentVerificationKeyOptions previous in _options.PreviousVerificationKeys)
         {
-            var algorithm = ECDsa.Create();
+            ECDsa algorithm = ECDsa.Create();
             algorithm.ImportFromPem(previous.PublicKeyPem);
             _verificationKeys.Add((algorithm, new ECDsaSecurityKey(algorithm) { KeyId = previous.KeyId }));
         }
     }
 
-    public string CreateServiceAssertion(Ulid registrationId, Guid userId, DateTime now, out DateTime expiresAt) =>
-        CreateToken(
+    public string CreateServiceAssertion(Ulid registrationId, Guid userId, DateTime now, out DateTime expiresAt)
+    {
+        return CreateToken(
             registrationId,
             registrationId.ToString(),
             ServiceAssertionKind,
@@ -51,6 +56,8 @@ internal sealed class AgentTokenService : IDisposable
             _options.ServiceAssertionLifetime,
             out expiresAt,
             additionalClaims: new Dictionary<string, object> { ["user_id"] = userId.ToString() });
+    }
+
 
     public string CreateAccessToken(Ulid registrationId, Guid userId, DateTime now, out string jti, out DateTime expiresAt)
     {
@@ -68,23 +75,27 @@ internal sealed class AgentTokenService : IDisposable
             jti);
     }
 
-    public TokenValidationParameters CreateValidationParameters() => new()
+    public TokenValidationParameters CreateValidationParameters()
     {
-        ValidIssuer = _options.Issuer?.AbsoluteUri.TrimEnd('/'),
-        ValidAudience = _options.Audience,
-        IssuerSigningKeys = _verificationKeys.Select(item => item.Key),
-        ValidateIssuerSigningKey = true,
-        ValidateIssuer = true,
-        ValidateAudience = true,
-        ValidateLifetime = true,
-        ClockSkew = TimeSpan.FromSeconds(30),
-        ValidTypes = ["at+jwt"],
-        NameClaimType = ClaimTypes.NameIdentifier,
-    };
+        return new()
+        {
+            ValidIssuer = _options.Issuer?.AbsoluteUri.TrimEnd('/'),
+            ValidAudience = _options.Audience,
+            IssuerSigningKeys = _verificationKeys.Select(static item => item.Key),
+            ValidateIssuerSigningKey = true,
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30),
+            ValidTypes = ["at+jwt"],
+            NameClaimType = ClaimTypes.NameIdentifier,
+        };
+    }
+
 
     public TokenValidationParameters CreateServiceAssertionValidationParameters()
     {
-        var parameters = CreateValidationParameters();
+        TokenValidationParameters parameters = CreateValidationParameters();
         parameters.ValidAudience = _options.Issuer?.AbsoluteUri.TrimEnd('/');
         parameters.ValidTypes = ["oauth-id-jag+jwt"];
         return parameters;
@@ -94,9 +105,9 @@ internal sealed class AgentTokenService : IDisposable
     {
         return new
         {
-            keys = _verificationKeys.Select(item =>
+            keys = _verificationKeys.Select(static item =>
             {
-                var parameters = item.Algorithm.ExportParameters(false);
+                ECParameters parameters = item.Algorithm.ExportParameters(false);
                 return new
                 {
                     kty = "EC",
@@ -124,12 +135,13 @@ internal sealed class AgentTokenService : IDisposable
         string? jti = null,
         IReadOnlyDictionary<string, object>? additionalClaims = null)
     {
-        var issuer = _options.Issuer?.AbsoluteUri.TrimEnd('/')
+        string issuer = _options.Issuer?.AbsoluteUri.TrimEnd('/')
             ?? throw new InvalidOperationException("AgentAuth:Issuer must be configured.");
         expiresAt = now.Add(lifetime);
         jti ??= Guid.NewGuid().ToString("N");
 
-        var descriptor = new SecurityTokenDescriptor
+        SecurityTokenDescriptor descriptor = new()
+
         {
             Issuer = issuer,
             Audience = audience,
@@ -150,8 +162,11 @@ internal sealed class AgentTokenService : IDisposable
 
         if (additionalClaims is not null)
         {
-            foreach (var claim in additionalClaims)
+            foreach (KeyValuePair<string, object> claim in additionalClaims)
+            {
                 descriptor.Claims[claim.Key] = claim.Value;
+            }
+
         }
 
         return _handler.CreateToken(descriptor);
@@ -159,7 +174,12 @@ internal sealed class AgentTokenService : IDisposable
 
     public void Dispose()
     {
-        foreach (var item in _verificationKeys)
-            item.Algorithm.Dispose();
+
+        foreach ((ECDsa algorithm, _) in _verificationKeys)
+        {
+
+            algorithm.Dispose();
+        }
+
     }
 }

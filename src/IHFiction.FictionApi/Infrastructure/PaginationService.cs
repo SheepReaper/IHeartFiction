@@ -1,9 +1,9 @@
+using IHFiction.SharedKernel.DataShaping;
+using IHFiction.SharedKernel.Pagination;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.Extensions.Options;
-
-using IHFiction.SharedKernel.DataShaping;
-using IHFiction.SharedKernel.Pagination;
 
 namespace IHFiction.FictionApi.Infrastructure;
 
@@ -35,7 +35,8 @@ internal sealed class PaginationService(IOptions<PaginationOptions> options) : I
         Action<PaginationOptions>? configureOptions = null)
     {
         // Apply configuration overrides if provided
-        var pOptions = new PaginationOptions
+        PaginationOptions pOptions = new()
+
         {
             DefaultPage = _options.DefaultPage,
             DefaultPageSize = _options.DefaultPageSize,
@@ -44,8 +45,8 @@ internal sealed class PaginationService(IOptions<PaginationOptions> options) : I
 
         configureOptions?.Invoke(pOptions);
 
-        var boundPage = Math.Clamp(page ?? pOptions.DefaultPage, 1, int.MaxValue);
-        var boundPageSize = Math.Clamp(pageSize ?? pOptions.DefaultPageSize, 1, pOptions.MaxPageSize);
+        int boundPage = Math.Clamp(page ?? pOptions.DefaultPage, 1, int.MaxValue);
+        int boundPageSize = Math.Clamp(pageSize ?? pOptions.DefaultPageSize, 1, pOptions.MaxPageSize);
 
         // Validate against maximum page size
         return pageSize > pOptions.MaxPageSize
@@ -78,19 +79,19 @@ internal sealed class PaginationService(IOptions<PaginationOptions> options) : I
 
         // Clamp requested dimensions
 
-        var pageSize = Math.Clamp(pagination.PageSize, 1, _options.MaxPageSize);
+        int pageSize = Math.Clamp(pagination.PageSize, 1, _options.MaxPageSize);
 
         // calculate the last page number based of the total count and page size
-        var lastPageIndex = totalCount / pageSize;
+        int lastPageIndex = totalCount / pageSize;
 
-        var page = Math.Clamp(pagination.Page, 1, lastPageIndex + 1);
+        int page = Math.Clamp(pagination.Page, 1, lastPageIndex + 1);
 
         if (pagination is IDataShapingSupport { Fields: { Length: > 0 } fields })
         {
             query = query.ShapeProjection(fields);
         }
 
-        var pagedQuery = query.Skip((page - 1) * pageSize).Take(pageSize);
+        IQueryable<TSource> pagedQuery = query.Skip((page - 1) * pageSize).Take(pageSize);
 
         List<TSource> items = pagedQuery.Provider is IAsyncQueryProvider
             ? await pagedQuery.ToListAsync(cancellationToken)

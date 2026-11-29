@@ -69,25 +69,41 @@ internal sealed class GetPublishedStoryContent(
     {
         // Load only story metadata (publication status, WorkBodyId, etc.)
         // This endpoint doesn't need authors, tags, chapters, or books data
-        var story = await entityLoader.LoadStoryMetadataOnlyAsync(id, asNoTracking: true, cancellationToken: cancellationToken);
+        Story? story = await entityLoader.LoadStoryMetadataOnlyAsync(id, asNoTracking: true, cancellationToken: cancellationToken);
 
         if (story is null)
+        {
+
             return Errors.StoryNotFound;
+        }
 
         // Only allow access to published stories
+
         if (!story.IsPublished)
+        {
+
             return Errors.StoryNotPublished;
+        }
 
         // Validate story structure - stories with chapters or books cannot have direct content
+
         if (story.HasChapters || story.HasBooks)
+        {
+
             return Errors.InvalidStoryStructure;
+        }
 
         // Check if story has content
+
         if (!story.HasContent)
+        {
+
             return Errors.NoContent;
+        }
 
         // Get the content from MongoDB
-        var workBody = await workBodies.Find(wb => wb.Id == story.WorkBodyId).FirstOrDefaultAsync(cancellationToken);
+
+        WorkBody? workBody = await workBodies.Find(wb => wb.Id == story.WorkBodyId).FirstOrDefaultAsync(cancellationToken);
 
         return workBody is null
             ? Errors.ContentNotFound
@@ -117,7 +133,7 @@ internal sealed class GetPublishedStoryContent(
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, cancellationToken);
+                Result<GetPublishedStoryContentResponse> result = await useCase.HandleAsync(id, cancellationToken);
 
                 return result
                     .WithLinks(storyContent =>

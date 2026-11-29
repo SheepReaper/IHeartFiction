@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 
 using IHFiction.Data.Contexts;
+using IHFiction.Data.Notifications.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Infrastructure;
@@ -32,12 +33,20 @@ internal sealed class MarkDeviceNotificationRead(
         string? deviceId,
         CancellationToken cancellationToken = default)
     {
-        if (!DeviceIdHeader.IsValid(deviceId)) return CommonErrors.Device.InvalidIdentifier;
+        if (!DeviceIdHeader.IsValid(deviceId))
+        {
+            return CommonErrors.Device.InvalidIdentifier;
+        }
 
-        var delivery = await context.DeviceNotificationDeliveries
+
+        DeviceNotificationDelivery? delivery = await context.DeviceNotificationDeliveries
             .FirstOrDefaultAsync(candidate => candidate.DeviceId == deviceId && candidate.NotificationId == id, cancellationToken);
 
-        if (delivery is null) return NotificationNotFound;
+        if (delivery is null)
+        {
+            return NotificationNotFound;
+        }
+
 
         delivery.ReadAt ??= timeProvider.GetUtcNow().UtcDateTime;
         await context.SaveChangesAsync(cancellationToken);
@@ -53,14 +62,14 @@ internal sealed class MarkDeviceNotificationRead(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPost("device/notifications/{id:ulid}/read", async (
+            return builder.MapPost("device/notifications/{id:ulid}/read", static async (
                 [FromRoute] Ulid id,
                 [FromHeader(Name = DeviceIdHeader.Name)] string? deviceId,
                 [AsParameters] MarkDeviceNotificationReadQuery query,
                 MarkDeviceNotificationRead useCase,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, deviceId, cancellationToken);
+                Result<MarkDeviceNotificationReadResponse> result = await useCase.HandleAsync(id, deviceId, cancellationToken);
                 return result.ToOkResult(query);
             })
             .WithSummary("Mark Device Notification Read")

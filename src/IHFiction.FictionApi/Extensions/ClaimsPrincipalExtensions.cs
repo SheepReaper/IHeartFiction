@@ -12,22 +12,26 @@ internal static class ClaimsPrincipalExtensions
         public static readonly DomainError UnparsableId = new("ClaimsPrincipal.UnparsableId", "The NameIdentifier claim could not be parsed to a GUID.");
         public static readonly DomainError NameNotMapped = new("ClaimsPrincipal.NameNotMapped", "The Name claim is not mapped.");
     }
-    public static Result<Guid> GetUid(this ClaimsPrincipal principal)
+    extension(ClaimsPrincipal principal)
     {
-        var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        public Result<Guid> GetUid()
+        {
+            string? userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
 
-        return userId is null ? Errors.MissingClaim : ParseGuid(userId);
+            return userId is null ? Errors.MissingClaim : ParseGuid(userId);
+        }
+
+        public Result<string> GetUsername()
+        {
+            string? username = principal.Identity?.Name;
+
+            return username is null ? Errors.NameNotMapped : username;
+        }
     }
+
 
     private static Result<Guid> ParseGuid(string? userId)
     {
-        return Guid.TryParse(userId, out var userGuid) ? userGuid : Errors.UnparsableId;
-    }
-
-    public static Result<string> GetUsername(this ClaimsPrincipal principal)
-    {
-        var username = principal.Identity?.Name;
-
-        return username is null ? Errors.NameNotMapped : username;
+        return Guid.TryParse(userId, out Guid userGuid) ? userGuid : Errors.UnparsableId;
     }
 }

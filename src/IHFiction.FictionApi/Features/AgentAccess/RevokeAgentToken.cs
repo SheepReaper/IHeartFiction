@@ -12,14 +12,14 @@ internal static class RevokeAgentToken
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            var routes = CreateEndpointGroup(builder);
+            RouteGroupBuilder routes = CreateEndpointGroup(builder);
 
-            return routes.MapPost("/oauth2/revoke", async (
+            return routes.MapPost("/oauth2/revoke", static async (
                 HttpRequest request,
                 AgentRegistrationService registrations,
                 CancellationToken cancellationToken) =>
             {
-                var form = await request.ReadFormAsync(cancellationToken);
+                IFormCollection form = await request.ReadFormAsync(cancellationToken);
                 await registrations.RevokeTokenAsync(form["token"].ToString(), cancellationToken);
                 return Results.Ok();
             }).DisableAntiforgery().ExcludeFromDescription();

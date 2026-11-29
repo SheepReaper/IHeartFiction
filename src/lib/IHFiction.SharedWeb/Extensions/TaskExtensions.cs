@@ -4,29 +4,36 @@ namespace IHFiction.SharedWeb.Extensions;
 
 public static class TaskExtensions
 {
-    public static async ValueTask<Result<TValue>> HandleApiException<TValue>(this Task<TValue> task)
+    extension<TValue>(Task<TValue> task)
     {
-        try
+        public async ValueTask<Result<TValue>> HandleApiException()
         {
-            var result = await task;
-            return result;
-        }
-        catch (ApiException ex)
-        {
-            return ex.ToDomainError();
+            try
+            {
+                TValue? result = await task;
+                return result;
+            }
+            catch (ApiException ex)
+            {
+                return ex.ToDomainError();
+            }
         }
     }
-    
-    public static async ValueTask<Result> HandleApiException(this Task task)
+
+    extension(Task task)
     {
-        try
+        public async ValueTask<Result> HandleApiException()
         {
-            await task;
-            return Result.Success();
-        }
-        catch (ApiException ex)
-        {
-            return ex.ToDomainError();
+            try
+            {
+                await task;
+                return Result.Success();
+            }
+            catch (ApiException ex)
+            {
+                return ex.ToDomainError();
+            }
         }
     }
+
 }

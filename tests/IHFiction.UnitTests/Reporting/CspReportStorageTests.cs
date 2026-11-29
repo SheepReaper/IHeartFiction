@@ -1,13 +1,14 @@
 using System.Net;
 using System.Text.Json;
 
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
-
 using FluentAssertions;
 
+using IHFiction.Data.BrowserReports.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.SharedWeb.Reporting;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IHFiction.UnitTests.Reporting;
 
@@ -31,9 +32,9 @@ public class CspReportStorageTests
             }]
             """;
 
-        var reports = BrowserReportParser.DeserializeReports("application/reports+json", body);
+        IReadOnlyList<BrowserReport> reports = BrowserReportParser.DeserializeReports("application/reports+json", body);
 
-        var report = reports.Should().ContainSingle().Subject.Should().BeOfType<CspViolationReport>().Subject;
+        CspViolationReport report = reports.Should().ContainSingle().Subject.Should().BeOfType<CspViolationReport>().Subject;
         report.Type.Should().Be("csp-violation");
         report.UserAgent.Should().Be("test-agent");
         report.Body.BlockedUrl.Should().Be("https://cdn.example.com/script.js");
@@ -57,9 +58,9 @@ public class CspReportStorageTests
             }
             """;
 
-        var reports = BrowserReportParser.DeserializeReports("application/csp-report", body);
+        IReadOnlyList<BrowserReport> reports = BrowserReportParser.DeserializeReports("application/csp-report", body);
 
-        var report = reports.Should().ContainSingle().Subject.Should().BeOfType<CspViolationReport>().Subject;
+        CspViolationReport report = reports.Should().ContainSingle().Subject.Should().BeOfType<CspViolationReport>().Subject;
         report.Type.Should().Be("csp-violation");
         report.Body.BlockedUrl.Should().Be("inline");
         report.Body.DocumentUrl.Should().Be("https://iheartfiction.net/");
@@ -80,9 +81,9 @@ public class CspReportStorageTests
             }]
             """;
 
-        var reports = BrowserReportParser.DeserializeReports("application/reports+json", body);
+        IReadOnlyList<BrowserReport> reports = BrowserReportParser.DeserializeReports("application/reports+json", body);
 
-        var report = reports.Should().ContainSingle().Subject.Should().BeOfType<GenericBrowserReport>().Subject;
+        GenericBrowserReport report = reports.Should().ContainSingle().Subject.Should().BeOfType<GenericBrowserReport>().Subject;
         report.Type.Should().Be("mystery");
         report.Payload.GetProperty("body").GetProperty("id").GetString().Should().Be("example");
     }
@@ -91,7 +92,7 @@ public class CspReportStorageTests
     [MemberData(nameof(KnownReportSamples))]
     public void DeserializeReports_KnownModernTypes_ReturnsTypedReport(string json, Type expectedType)
     {
-        var reports = BrowserReportParser.DeserializeReports("application/reports+json", json);
+        IReadOnlyList<BrowserReport> reports = BrowserReportParser.DeserializeReports("application/reports+json", json);
 
         reports.Should().ContainSingle().Subject.Should().BeOfType(expectedType);
     }
@@ -99,8 +100,8 @@ public class CspReportStorageTests
     [Fact]
     public void CreateCspFingerprint_IgnoresClientSpecificFields()
     {
-        var first = CreateCspReport(userAgent: "agent-1", sample: "sample-1", lineNumber: 1, columnNumber: 2);
-        var second = CreateCspReport(userAgent: "agent-2", sample: "sample-2", lineNumber: 10, columnNumber: 20);
+        CspViolationReport first = CreateCspReport(userAgent: "agent-1", sample: "sample-1", lineNumber: 1, columnNumber: 2);
+        CspViolationReport second = CreateCspReport(userAgent: "agent-2", sample: "sample-2", lineNumber: 10, columnNumber: 20);
 
         CspReportStorageService.CreateCspFingerprint(first)
             .Should()
@@ -110,7 +111,7 @@ public class CspReportStorageTests
     [Fact]
     public void CreateCspFingerprint_ChangesForPolicyReviewFields()
     {
-        var baseline = CspReportStorageService.CreateCspFingerprint(CreateCspReport());
+        string baseline = CspReportStorageService.CreateCspFingerprint(CreateCspReport());
 
         CspReportStorageService.CreateCspFingerprint(CreateCspReport(effectiveDirective: "img-src")).Should().NotBe(baseline);
         CspReportStorageService.CreateCspFingerprint(CreateCspReport(blockedUrl: "https://cdn.example.com/other.js")).Should().NotBe(baseline);
@@ -122,8 +123,8 @@ public class CspReportStorageTests
     [Fact]
     public void CreatePayloadHash_SortsObjectProperties()
     {
-        var first = CreateGenericReport("""{ "type": "mystery", "body": { "b": 2, "a": 1 }, "url": "https://localhost:7000" }""");
-        var second = CreateGenericReport("""{ "body": { "a": 1, "b": 2 }, "type": "mystery", "url": "https://localhost:7000" }""");
+        GenericBrowserReport first = CreateGenericReport("""{ "type": "mystery", "body": { "b": 2, "a": 1 }, "url": "https://localhost:7000" }""");
+        GenericBrowserReport second = CreateGenericReport("""{ "body": { "a": 1, "b": 2 }, "type": "mystery", "url": "https://localhost:7000" }""");
 
         CspReportStorageService.CreatePayloadHash(first)
             .Should()
@@ -133,7 +134,7 @@ public class CspReportStorageTests
     [Fact]
     public void CreatePayloadHash_IgnoresWrapperMetadata()
     {
-        var first = BrowserReportParser.DeserializeReports("application/reports+json", """
+        BrowserReport first = BrowserReportParser.DeserializeReports("application/reports+json", """
             [{
               "age": 1,
               "type": "deprecation",
@@ -142,7 +143,7 @@ public class CspReportStorageTests
               "body": { "id": "old-api", "anticipatedRemoval": "2027-01-01T00:00:00+00:00", "message": "Deprecated" }
             }]
             """).Single();
-        var second = BrowserReportParser.DeserializeReports("application/reports+json", """
+        BrowserReport second = BrowserReportParser.DeserializeReports("application/reports+json", """
             [{
               "age": 99,
               "type": "deprecation",
@@ -160,12 +161,12 @@ public class CspReportStorageTests
     [Fact]
     public async Task StoreAsync_FirstCspViolation_InsertsRow()
     {
-        await using var context = CreateContext();
-        var service = CreateService(context);
+        await using FictionDbContext context = CreateContext();
+        CspReportStorageService service = CreateService(context);
 
         await service.StoreAsync([CreateCspReport()], TestContext.Current.CancellationToken);
 
-        var stored = await context.CspViolationReports.SingleAsync(TestContext.Current.CancellationToken);
+        CspViolationReportRecord stored = await context.CspViolationReports.SingleAsync(TestContext.Current.CancellationToken);
         stored.OccurrenceCount.Should().Be(1);
         stored.EffectiveDirective.Should().Be("script-src-elem");
         stored.BlockedResource.Should().Be("https://cdn.example.com/script.js");
@@ -175,13 +176,13 @@ public class CspReportStorageTests
     [Fact]
     public async Task StoreAsync_DuplicateCspViolation_UpdatesExistingRow()
     {
-        await using var context = CreateContext();
-        var service = CreateService(context);
+        await using FictionDbContext context = CreateContext();
+        CspReportStorageService service = CreateService(context);
 
         await service.StoreAsync([CreateCspReport(userAgent: "first", sample: "old")], TestContext.Current.CancellationToken);
         await service.StoreAsync([CreateCspReport(userAgent: "second", sample: "new", lineNumber: 42)], TestContext.Current.CancellationToken);
 
-        var stored = await context.CspViolationReports.SingleAsync(TestContext.Current.CancellationToken);
+        CspViolationReportRecord stored = await context.CspViolationReports.SingleAsync(TestContext.Current.CancellationToken);
         stored.OccurrenceCount.Should().Be(2);
         stored.LastUserAgent.Should().Be("second");
         stored.LastSample.Should().Be("new");
@@ -191,13 +192,13 @@ public class CspReportStorageTests
     [Fact]
     public async Task StoreAsync_GenericReports_DeduplicatesByTypeAndCanonicalPayload()
     {
-        await using var context = CreateContext();
-        var service = CreateService(context);
+        await using FictionDbContext context = CreateContext();
+        CspReportStorageService service = CreateService(context);
 
         await service.StoreAsync([CreateGenericReport("""{ "type": "mystery", "body": { "b": 2, "a": 1 }, "user_agent": "first", "url": "https://localhost:7000" }""")], TestContext.Current.CancellationToken);
         await service.StoreAsync([CreateGenericReport("""{ "user_agent": "second", "body": { "a": 1, "b": 2 }, "type": "mystery", "url": "https://localhost:7000" }""")], TestContext.Current.CancellationToken);
 
-        var stored = await context.BrowserReportPayloads.SingleAsync(TestContext.Current.CancellationToken);
+        BrowserReportPayloadRecord stored = await context.BrowserReportPayloads.SingleAsync(TestContext.Current.CancellationToken);
         stored.ReportType.Should().Be("mystery");
         stored.OccurrenceCount.Should().Be(2);
     }
@@ -216,13 +217,13 @@ public class CspReportStorageTests
         int? columnNumber,
         string? disposition)
     {
-        await using var context = CreateContext();
-        var service = CreateService(context);
+        await using FictionDbContext context = CreateContext();
+        CspReportStorageService service = CreateService(context);
 
         await service.StoreAsync(BrowserReportParser.DeserializeReports("application/reports+json", firstJson), TestContext.Current.CancellationToken);
         await service.StoreAsync(BrowserReportParser.DeserializeReports("application/reports+json", secondJson), TestContext.Current.CancellationToken);
 
-        var stored = await context.BrowserReportPayloads.SingleAsync(TestContext.Current.CancellationToken);
+        BrowserReportPayloadRecord stored = await context.BrowserReportPayloads.SingleAsync(TestContext.Current.CancellationToken);
         stored.ReportType.Should().Be(reportType);
         stored.OccurrenceCount.Should().Be(2);
         stored.ReportResource.Should().Be("https://iheartfiction.net/first");
@@ -267,26 +268,22 @@ public class CspReportStorageTests
 
     private static GenericBrowserReport CreateGenericReport(string json)
     {
-        using var document = JsonDocument.Parse(json);
-        var root = document.RootElement.Clone();
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonElement root = document.RootElement.Clone();
 
-        if(!(root.TryGetProperty("url", out var url) && Uri.TryCreate(url.GetString(), UriKind.Absolute, out var uri)))
-        {
-            throw new ArgumentNullException("url was not provided");
-        }
-
-        if(!(root.TryGetProperty("type", out var type) && type.GetString() is {} typeStr && !string.IsNullOrWhiteSpace(typeStr)))
-        {
-            throw new ArgumentNullException("type was not provided");
-        }
-
-        return new(
+        return !(root.TryGetProperty("url", out JsonElement url) && Uri.TryCreate(url.GetString(), UriKind.Absolute, out Uri? uri))
+            ? throw new ArgumentNullException("url was not provided")
+            : !(root.TryGetProperty("type", out JsonElement type) && type.GetString() is { } typeStr && !string.IsNullOrWhiteSpace(typeStr))
+            ? throw new ArgumentNullException("type was not provided")
+            : new(
             typeStr,
             uri,
             root);
     }
 
-    public static TheoryData<string, Type> KnownReportSamples() => new()
+    public static TheoryData<string, Type> KnownReportSamples()
+    {
+        return new()
     {
         { CoepFirstJson, typeof(CoepViolationReport) },
         { CrashFirstJson, typeof(CrashReport) },
@@ -295,8 +292,12 @@ public class CspReportStorageTests
         { InterventionFirstJson, typeof(InterventionReport) },
         { PermissionsPolicyFirstJson, typeof(PermissionsPolicyViolationReport) }
     };
+    }
 
-    public static TheoryData<string, string, string, string?, string?, string?, string?, int?, int?, string?> StorageReportSamples() => new()
+
+    public static TheoryData<string, string, string, string?, string?, string?, string?, int?, int?, string?> StorageReportSamples()
+    {
+        return new()
     {
         { CoepFirstJson, CoepSecondJson, "coep", "corp", null, "https://cdn.example.com/frame.html", null, null, null, "enforce" },
         { CrashFirstJson, CrashSecondJson, "crash", "oom", "hidden", null, null, null, null, null },
@@ -305,6 +306,8 @@ public class CspReportStorageTests
         { InterventionFirstJson, InterventionSecondJson, "intervention", "blocked-parser", "Parser blocked", null, "https://iheartfiction.net/app.js", 8, 4, null },
         { PermissionsPolicyFirstJson, PermissionsPolicySecondJson, "permissions-policy-violation", "camera", "Camera denied", null, "https://iheartfiction.net/app.js", 9, 5, "enforce" }
     };
+    }
+
 
     private const string CoepFirstJson = """
         [{
@@ -413,7 +416,7 @@ public class CspReportStorageTests
 
     private static FictionDbContext CreateContext()
     {
-        var options = new DbContextOptionsBuilder<FictionDbContext>()
+        DbContextOptions<FictionDbContext> options = new DbContextOptionsBuilder<FictionDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
 

@@ -1,7 +1,7 @@
+using IHFiction.Data.Stories.Domain;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-
-using IHFiction.Data.Stories.Domain;
 
 namespace IHFiction.Data.Stories.Configurations;
 
@@ -16,17 +16,17 @@ internal sealed class WorkConfiguration : IEntityTypeConfiguration<Work>
         //     .HasValue<Anthology>("Anthology")
         //     .HasValue<Chapter>("Chapter");
 
-        builder.HasQueryFilter(work => !work.DeletedAt.HasValue);
+        builder.HasQueryFilter(static work => !work.DeletedAt.HasValue);
 
-        builder.HasMany(work => work.Authors)
-            .WithMany(author => author.Works);
+        builder.HasMany(static work => work.Authors)
+            .WithMany(static author => author.Works);
 
-        builder.HasOne(work => work.Owner)
-            .WithMany(author => author.OwnedWorks)
-            .HasForeignKey(work => work.OwnerId)
+        builder.HasOne(static work => work.Owner)
+            .WithMany(static author => author.OwnedWorks)
+            .HasForeignKey(static work => work.OwnerId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(work => work.Title);
-        builder.Property(work => work.ReadCount).HasDefaultValue(0);
+        builder.HasIndex(static work => work.Title);
+        builder.Property(static work => work.ReadCount).HasDefaultValue(0);
     }
 }

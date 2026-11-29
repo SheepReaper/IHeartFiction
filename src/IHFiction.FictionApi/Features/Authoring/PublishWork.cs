@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
@@ -75,32 +76,55 @@ internal sealed class PublishWork(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var authorResult = await userService.GetAuthorAsync(claimsPrincipal, cancellationToken);
-        if (authorResult.IsFailure) return Errors.AuthorNotFound;
-        var author = authorResult.Value;
+        Result<Author> authorResult = await userService.GetAuthorAsync(claimsPrincipal, cancellationToken);
+        if (authorResult.IsFailure)
+        {
+            return Errors.AuthorNotFound;
+        }
+
+
+        Author author = authorResult.Value;
         // Use Works DbSet and OfType for type-specific logic
-        var work = await context.Works
+        Work? work = await context.Works
             .Include(w => w.Owner)
             .FirstOrDefaultAsync(w => w.Id == id, cancellationToken);
         if (work is null)
+        {
+
             return Errors.WorkNotFound;
+        }
+
+
         if (work.OwnerId != author.Id)
+        {
+
             return Errors.OnlyOwnerCanPublish;
+        }
+
+
         if (work.IsPublished && !body.PublishAll)
+        {
+
             return Errors.AlreadyPublished;
+        }
+
 
         bool hasContent = false;
         bool hasChildren = false;
         int childCount = 0;
-        var storyNotifications = new List<Ulid>();
-        var chapterNotifications = new List<Ulid>();
+        List<Ulid> storyNotifications = [];
+        List<Ulid> chapterNotifications = [];
 
         if (work is Story story)
         {
             await context.Entry(story).Collection(s => s.Chapters).LoadAsync(cancellationToken);
             await context.Entry(story).Collection(s => s.Books).LoadAsync(cancellationToken);
-            foreach (var book in story.Books)
+            foreach (Book book in story.Books)
+            {
                 await context.Entry(book).Collection(candidate => candidate.Chapters).LoadAsync(cancellationToken);
+            }
+
+
             hasContent = story.HasContent;
             hasChildren = story.HasChapters || story.HasBooks;
             childCount = story.Chapters.Count + story.Books.Count;
@@ -126,10 +150,15 @@ internal sealed class PublishWork(
             childCount = anthology.Stories.Count;
         }
         if (!hasContent && !hasChildren)
+        {
+
             return Errors.NoContentToPublish;
+        }
+
+
         try
         {
-            var publishedAt = dateTimeProvider.GetUtcNow().UtcDateTime;
+            DateTime publishedAt = dateTimeProvider.GetUtcNow().UtcDateTime;
 
             // Publish this work
             if (!work.IsPublished)
@@ -144,6 +173,8 @@ internal sealed class PublishWork(
                     case Chapter chapter:
                         chapterNotifications.Add(chapter.Id);
                         break;
+                    default:
+                        break;
                 }
             }
 
@@ -153,49 +184,76 @@ internal sealed class PublishWork(
                 switch (work)
                 {
                     case Story s:
-                        foreach (var b in s.Books)
+                        foreach (Book b in s.Books)
                         {
                             if (!b.IsPublished)
+                            {
+
                                 b.PublishedAt = publishedAt;
-                            foreach (var c in b.Chapters)
+                            }
+
+                            foreach (Chapter c in b.Chapters)
+                            {
                                 if (!c.IsPublished)
                                 {
                                     c.PublishedAt = publishedAt;
                                     chapterNotifications.Add(c.Id);
                                 }
+                            }
                         }
-                        foreach (var c in s.Chapters)
+                        foreach (Chapter c in s.Chapters)
+                        {
                             if (!c.IsPublished)
                             {
                                 c.PublishedAt = publishedAt;
                                 chapterNotifications.Add(c.Id);
                             }
+                        }
+
+
                         break;
                     case Book b:
-                        foreach (var c in b.Chapters)
+                        foreach (Chapter c in b.Chapters)
+                        {
+
                             if (!c.IsPublished)
                             {
                                 c.PublishedAt = publishedAt;
                                 chapterNotifications.Add(c.Id);
                             }
+                        }
+
+
                         break;
                     case Anthology a:
-                        foreach (var s2 in a.Stories)
+                        foreach (Story s2 in a.Stories)
+                        {
+
                             if (!s2.IsPublished)
                             {
                                 s2.PublishedAt = publishedAt;
                                 storyNotifications.Add(s2.Id);
                             }
+                        }
+
+
+                        break;
+                    default:
                         break;
                 }
             }
             await context.SaveChangesAsync(cancellationToken);
 
-            foreach (var storyId in storyNotifications.Distinct())
+            foreach (Ulid storyId in storyNotifications.Distinct())
+            {
                 await messageBus.PublishAsync(new StoryPublishedNotificationRequested(storyId));
+            }
 
-            foreach (var chapterId in chapterNotifications.Distinct())
+            foreach (Ulid chapterId in chapterNotifications.Distinct())
+            {
                 await messageBus.PublishAsync(new ChapterPublishedNotificationRequested(chapterId));
+            }
+
 
             return new PublishWorkResponse(
                 work.Id,
@@ -220,10 +278,11 @@ internal sealed class PublishWork(
     internal sealed class Endpoint : IEndpoint
     {
         public string Name => EndpointName;
-        
+
+
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPost("works/{id:ulid}/publish", async (
+            return builder.MapPost("works/{id:ulid}/publish", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] PublishWorkQuery query,
                 [FromBody] PublishWorkBody body,
@@ -232,7 +291,7 @@ internal sealed class PublishWork(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
+                Result<PublishWorkResponse> result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
                 return result
                     .WithLinks(linker, PublishWork.EndpointName, method: HttpMethods.Post, values: [new KeyValuePair<string, string?>("id", id.ToString())])
                     .ToOkResult(query);

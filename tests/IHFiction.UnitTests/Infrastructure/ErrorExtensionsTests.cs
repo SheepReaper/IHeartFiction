@@ -1,10 +1,10 @@
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.HttpResults;
-
 using FluentAssertions;
 
 using IHFiction.FictionApi.Extensions;
 using IHFiction.SharedKernel.Infrastructure;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace IHFiction.UnitTests.Infrastructure;
 
@@ -21,7 +21,7 @@ public class ErrorExtensionsTests
         string code,
         int expectedStatusCode)
     {
-        var result = new DomainError(code, "Test error").ToProblemDetailsTypedResult();
+        ProblemHttpResult result = new DomainError(code, "Test error").ToProblemDetailsTypedResult();
 
         result.Should().BeOfType<ProblemHttpResult>();
         result.StatusCode.Should().Be(expectedStatusCode);

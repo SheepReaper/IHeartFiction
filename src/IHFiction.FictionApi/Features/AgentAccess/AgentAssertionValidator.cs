@@ -24,7 +24,12 @@ public sealed class AgentAssertionValidationException : Exception
     public AgentAssertionValidationException() { }
     public AgentAssertionValidationException(string message) : base(message) { }
     public AgentAssertionValidationException(string message, Exception innerException) : base(message, innerException) { }
-    public AgentAssertionValidationException(string error, string message) : base(message) => Error = error;
+    public AgentAssertionValidationException(string error, string message) : base(message)
+    {
+        Error = error;
+    }
+
+
     public string Error { get; } = "invalid_request";
 }
 
@@ -45,7 +50,11 @@ internal sealed class AgentAssertionValidator(
         CancellationToken cancellationToken)
     {
         if (!string.Equals(assertionType, IdJagAssertionType, StringComparison.Ordinal))
+        {
+
             throw new AgentAssertionValidationException("invalid_request", "Unsupported assertion_type.");
+        }
+
 
         JsonWebToken unvalidated;
         try
@@ -57,67 +66,94 @@ internal sealed class AgentAssertionValidator(
             throw new AgentAssertionValidationException("invalid_request", "The assertion is not a valid JWT.") { Source = exception.Source };
         }
 
-        var provider = _options.TrustedProviders.SingleOrDefault(candidate =>
+        TrustedAgentProviderOptions? provider = _options.TrustedProviders.SingleOrDefault(candidate =>
             candidate.Issuer is not null
-            && string.Equals(candidate.Issuer.AbsoluteUri.TrimEnd('/'), unvalidated.Issuer.TrimEnd('/'), StringComparison.Ordinal));
-        if (provider is null)
-            throw new AgentAssertionValidationException("invalid_issuer", "The assertion issuer is not trusted.");
+            && string.Equals(candidate.Issuer.AbsoluteUri.TrimEnd('/'), unvalidated.Issuer.TrimEnd('/'), StringComparison.Ordinal)) ?? throw new AgentAssertionValidationException("invalid_issuer", "The assertion issuer is not trusted.");
 
         if (!provider.SigningAlgorithms.Contains(unvalidated.Alg, StringComparer.Ordinal))
+        {
+
             throw new AgentAssertionValidationException("invalid_signature", "The assertion signing algorithm is not allowed.");
+        }
 
-        var signingKeys = await GetSigningKeysAsync(provider, cancellationToken);
-        var validation = await _handler.ValidateTokenAsync(assertion, new TokenValidationParameters
-            {
-                ValidIssuer = provider.Issuer!.AbsoluteUri.TrimEnd('/'),
-                ValidAudience = _options.Issuer?.AbsoluteUri.TrimEnd('/'),
-                IssuerSigningKeys = signingKeys,
-                ValidAlgorithms = provider.SigningAlgorithms,
-                ValidTypes = [IdJagType],
-                ValidateIssuer = true,
-                ValidateAudience = true,
-                ValidateIssuerSigningKey = true,
-                ValidateLifetime = true,
-                RequireExpirationTime = true,
-                RequireSignedTokens = true,
-                ClockSkew = TimeSpan.FromMinutes(1),
-                LifetimeValidator = ValidateLifetime,
-            });
+
+        IEnumerable<SecurityKey> signingKeys = await GetSigningKeysAsync(provider, cancellationToken);
+        TokenValidationResult validation = await _handler.ValidateTokenAsync(assertion, new TokenValidationParameters
+        {
+            ValidIssuer = provider.Issuer!.AbsoluteUri.TrimEnd('/'),
+            ValidAudience = _options.Issuer?.AbsoluteUri.TrimEnd('/'),
+            IssuerSigningKeys = signingKeys,
+            ValidAlgorithms = provider.SigningAlgorithms,
+            ValidTypes = [IdJagType],
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateIssuerSigningKey = true,
+            ValidateLifetime = true,
+            RequireExpirationTime = true,
+            RequireSignedTokens = true,
+            ClockSkew = TimeSpan.FromMinutes(1),
+            LifetimeValidator = ValidateLifetime,
+        });
         if (!validation.IsValid || validation.ClaimsIdentity is null || validation.SecurityToken is null)
-            throw CreateValidationException(validation.Exception, "assertion");
-        var principal = new ClaimsPrincipal(validation.ClaimsIdentity);
+        {
 
-        var subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub);
-        var jti = principal.FindFirstValue(JwtRegisteredClaimNames.Jti);
-        var clientId = principal.FindFirstValue("client_id");
+            throw CreateValidationException(validation.Exception, "assertion");
+        }
+
+
+        ClaimsPrincipal principal = new(validation.ClaimsIdentity);
+
+        string? subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        string? jti = principal.FindFirstValue(JwtRegisteredClaimNames.Jti);
+        string? clientId = principal.FindFirstValue("client_id");
         if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(jti) || string.IsNullOrWhiteSpace(clientId))
+        {
+
             throw new AgentAssertionValidationException("invalid_request", "The assertion is missing sub, jti, or client_id.");
+        }
+
 
         if (provider.ClientIds.Count > 0 && !provider.ClientIds.Contains(clientId, StringComparer.Ordinal))
-            throw new AgentAssertionValidationException("invalid_client_id", "The assertion client_id is not trusted.");
+        {
 
-        var now = timeProvider.GetUtcNow();
-        var issuedAtValue = principal.FindFirstValue(JwtRegisteredClaimNames.Iat);
-        if (!long.TryParse(issuedAtValue, out var issuedAtSeconds))
+            throw new AgentAssertionValidationException("invalid_client_id", "The assertion client_id is not trusted.");
+        }
+
+
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        string? issuedAtValue = principal.FindFirstValue(JwtRegisteredClaimNames.Iat);
+        if (!long.TryParse(issuedAtValue, out long issuedAtSeconds))
+        {
+
             throw new AgentAssertionValidationException("invalid_request", "The assertion is missing iat.");
-        var issuedAt = DateTimeOffset.FromUnixTimeSeconds(issuedAtSeconds);
-        var expiresAt = new DateTimeOffset(validation.SecurityToken.ValidTo, TimeSpan.Zero);
+        }
+
+
+        DateTimeOffset issuedAt = DateTimeOffset.FromUnixTimeSeconds(issuedAtSeconds);
+        DateTimeOffset expiresAt = new(validation.SecurityToken.ValidTo, TimeSpan.Zero);
         if (issuedAt > now.AddMinutes(1)
             || expiresAt - issuedAt > _options.ProviderAssertionMaxAge)
-            throw new AgentAssertionValidationException("expired", "The assertion validity window is not acceptable.");
+        {
 
-        var authTimeValue = principal.FindFirstValue(JwtRegisteredClaimNames.AuthTime);
-        if (!long.TryParse(authTimeValue, out var authTimeSeconds)
+            throw new AgentAssertionValidationException("expired", "The assertion validity window is not acceptable.");
+        }
+
+
+        string? authTimeValue = principal.FindFirstValue(JwtRegisteredClaimNames.AuthTime);
+        if (!long.TryParse(authTimeValue, out long authTimeSeconds)
             || DateTimeOffset.FromUnixTimeSeconds(authTimeSeconds) > now.AddMinutes(1)
             || now - DateTimeOffset.FromUnixTimeSeconds(authTimeSeconds) > _options.ProviderAssertionMaxAge)
+        {
+
             throw new AgentAssertionValidationException("login_required", "The provider authentication is too old.");
+        }
 
-        var email = principal.FindFirstValue(JwtRegisteredClaimNames.Email);
-        var emailVerified = principal.FindFirstValue("email_verified");
-        if (string.IsNullOrWhiteSpace(email) || !bool.TryParse(emailVerified, out var verified) || !verified)
-            throw new AgentAssertionValidationException("missing_verified_email", "A verified email is required.");
 
-        return new ValidatedAgentIdentity(
+        string? email = principal.FindFirstValue(JwtRegisteredClaimNames.Email);
+        string? emailVerified = principal.FindFirstValue("email_verified");
+        return string.IsNullOrWhiteSpace(email) || !bool.TryParse(emailVerified, out bool verified) || !verified
+            ? throw new AgentAssertionValidationException("missing_verified_email", "A verified email is required.")
+            : new ValidatedAgentIdentity(
             provider.Issuer.AbsoluteUri.TrimEnd('/'),
             subject,
             clientId,
@@ -140,47 +176,60 @@ internal sealed class AgentAssertionValidator(
             throw new AgentAssertionValidationException("invalid_request", "The security event is not a valid JWT.");
         }
 
-        var provider = _options.TrustedProviders.SingleOrDefault(candidate =>
+        TrustedAgentProviderOptions provider = _options.TrustedProviders.SingleOrDefault(candidate =>
             candidate.Issuer is not null
             && string.Equals(candidate.Issuer.AbsoluteUri.TrimEnd('/'), unvalidated.Issuer.TrimEnd('/'), StringComparison.Ordinal))
             ?? throw new AgentAssertionValidationException("invalid_issuer", "The security event issuer is not trusted.");
-        var keys = await GetSigningKeysAsync(provider, cancellationToken);
-        var validation = await _handler.ValidateTokenAsync(securityEventToken, new TokenValidationParameters
-            {
-                ValidIssuer = provider.Issuer!.AbsoluteUri.TrimEnd('/'),
-                ValidAudience = _options.Issuer?.AbsoluteUri.TrimEnd('/'),
-                IssuerSigningKeys = keys,
-                ValidAlgorithms = provider.SigningAlgorithms,
-                ValidTypes = ["secevent+jwt"],
-                ValidateIssuer = true,
-                ValidateAudience = true,
-                ValidateIssuerSigningKey = true,
-                ValidateLifetime = true,
-                RequireExpirationTime = true,
-                RequireSignedTokens = true,
-                ClockSkew = TimeSpan.FromMinutes(1),
-                LifetimeValidator = ValidateLifetime,
-            });
+        IEnumerable<SecurityKey> keys = await GetSigningKeysAsync(provider, cancellationToken);
+        TokenValidationResult validation = await _handler.ValidateTokenAsync(securityEventToken, new TokenValidationParameters
+        {
+            ValidIssuer = provider.Issuer!.AbsoluteUri.TrimEnd('/'),
+            ValidAudience = _options.Issuer?.AbsoluteUri.TrimEnd('/'),
+            IssuerSigningKeys = keys,
+            ValidAlgorithms = provider.SigningAlgorithms,
+            ValidTypes = ["secevent+jwt"],
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateIssuerSigningKey = true,
+            ValidateLifetime = true,
+            RequireExpirationTime = true,
+            RequireSignedTokens = true,
+            ClockSkew = TimeSpan.FromMinutes(1),
+            LifetimeValidator = ValidateLifetime,
+        });
         if (!validation.IsValid || validation.ClaimsIdentity is null || validation.SecurityToken is null)
-            throw CreateValidationException(validation.Exception, "security event");
-        var principal = new ClaimsPrincipal(validation.ClaimsIdentity);
+        {
 
-        var subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub);
-        var jti = principal.FindFirstValue(JwtRegisteredClaimNames.Jti);
-        var events = principal.FindFirstValue("events");
-        var issuedAtValue = principal.FindFirstValue(JwtRegisteredClaimNames.Iat);
+            throw CreateValidationException(validation.Exception, "security event");
+        }
+
+
+        ClaimsPrincipal principal = new(validation.ClaimsIdentity);
+
+        string? subject = principal.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        string? jti = principal.FindFirstValue(JwtRegisteredClaimNames.Jti);
+        string? events = principal.FindFirstValue("events");
+        string? issuedAtValue = principal.FindFirstValue(JwtRegisteredClaimNames.Iat);
         const string revokedEvent = "https://schemas.workos.com/events/agent/auth/identity/assertion/revoked";
         if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(jti)
-            || !long.TryParse(issuedAtValue, out var issuedAtSeconds)
+            || !long.TryParse(issuedAtValue, out long issuedAtSeconds)
             || string.IsNullOrWhiteSpace(events) || !events.Contains(revokedEvent, StringComparison.Ordinal))
+        {
+
             throw new AgentAssertionValidationException("invalid_request", "The required revocation event claims are missing.");
+        }
 
-        var now = timeProvider.GetUtcNow();
-        var issuedAt = DateTimeOffset.FromUnixTimeSeconds(issuedAtSeconds);
+
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        DateTimeOffset issuedAt = DateTimeOffset.FromUnixTimeSeconds(issuedAtSeconds);
         if (issuedAt > now.AddMinutes(1) || now - issuedAt > _options.ProviderAssertionMaxAge)
-            throw new AgentAssertionValidationException("expired", "The security event is outside the accepted freshness window.");
+        {
 
-        var expiresAt = validation.SecurityToken.ValidTo == DateTime.MinValue
+            throw new AgentAssertionValidationException("expired", "The security event is outside the accepted freshness window.");
+        }
+
+
+        DateTime expiresAt = validation.SecurityToken.ValidTo == DateTime.MinValue
             ? now.Add(_options.ProviderAssertionMaxAge).UtcDateTime
             : validation.SecurityToken.ValidTo;
         return new(provider.Issuer.AbsoluteUri.TrimEnd('/'), subject, jti, expiresAt);
@@ -191,24 +240,37 @@ internal sealed class AgentAssertionValidator(
         CancellationToken cancellationToken)
     {
         if (provider.Issuer is null || provider.JwksUri is null)
+        {
+
             throw new AgentAssertionValidationException("invalid_issuer", "The trusted provider configuration is incomplete.");
+        }
 
-        var cacheKey = $"agent-jwks:{provider.Issuer.AbsoluteUri}";
+
+        string cacheKey = $"agent-jwks:{provider.Issuer.AbsoluteUri}";
         if (cache.TryGetValue(cacheKey, out IReadOnlyList<SecurityKey>? cached) && cached is not null)
-            return cached;
+        {
 
-        var client = httpClientFactory.CreateClient(nameof(AgentAssertionValidator));
-        var json = await client.GetStringAsync(provider.JwksUri, cancellationToken);
-        var keys = new JsonWebKeySet(json).GetSigningKeys().ToArray();
+            return cached;
+        }
+
+
+        HttpClient client = httpClientFactory.CreateClient(nameof(AgentAssertionValidator));
+        string json = await client.GetStringAsync(provider.JwksUri, cancellationToken);
+        SecurityKey[] keys = [.. new JsonWebKeySet(json).GetSigningKeys()];
         if (keys.Length == 0)
+        {
+
             throw new AgentAssertionValidationException("invalid_signature", "The trusted provider published no signing keys.");
+        }
+
 
         cache.Set(cacheKey, keys, TimeSpan.FromHours(1));
         return keys;
     }
 
-    private static AgentAssertionValidationException CreateValidationException(Exception? exception, string artifact) =>
-        exception switch
+    private static AgentAssertionValidationException CreateValidationException(Exception? exception, string artifact)
+    {
+        return exception switch
         {
             SecurityTokenExpiredException => new("expired", $"The {artifact} has expired."),
             SecurityTokenInvalidLifetimeException => new("expired", $"The {artifact} lifetime is invalid."),
@@ -217,6 +279,8 @@ internal sealed class AgentAssertionValidator(
             SecurityTokenInvalidTypeException => new("invalid_request", $"The {artifact} type is invalid."),
             _ => new("invalid_signature", $"The {artifact} signature could not be validated."),
         };
+    }
+
 
     private bool ValidateLifetime(
         DateTime? notBefore,
@@ -224,7 +288,7 @@ internal sealed class AgentAssertionValidator(
         SecurityToken _,
         TokenValidationParameters parameters)
     {
-        var now = timeProvider.GetUtcNow().UtcDateTime;
+        DateTime now = timeProvider.GetUtcNow().UtcDateTime;
         return expires is not null
             && expires > now - parameters.ClockSkew
             && (notBefore is null || notBefore <= now + parameters.ClockSkew);

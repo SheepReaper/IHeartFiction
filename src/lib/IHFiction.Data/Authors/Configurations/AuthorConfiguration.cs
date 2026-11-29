@@ -1,6 +1,7 @@
+using IHFiction.Data.Authors.Domain;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using IHFiction.Data.Authors.Domain;
 
 namespace IHFiction.Data.Authors.Configurations;
 
@@ -8,12 +9,12 @@ internal sealed class AuthorConfiguration : IEntityTypeConfiguration<Author>
 {
     public void Configure(EntityTypeBuilder<Author> builder)
     {
-        builder.OwnsOne(author => author.Profile, profileBuilder =>
+        builder.OwnsOne(static author => author.Profile, static profileBuilder =>
         {
-            profileBuilder.Property(profile => profile.Bio)
+            profileBuilder.Property(static profile => profile.Bio)
                 .HasColumnName("profile_bio");
 
-            profileBuilder.OwnsMany(profile => profile.SocialLinks, socialLinkBuilder =>
+            profileBuilder.OwnsMany(static profile => profile.SocialLinks, static socialLinkBuilder =>
             {
                 socialLinkBuilder.ToTable("author_social_links");
 
@@ -21,12 +22,12 @@ internal sealed class AuthorConfiguration : IEntityTypeConfiguration<Author>
 
                 socialLinkBuilder.Property<Ulid>("author_id");
 
-                socialLinkBuilder.Property(link => link.Type)
+                socialLinkBuilder.Property(static link => link.Type)
                     .HasColumnName("type")
                     .HasMaxLength(50)
                     .IsRequired();
 
-                socialLinkBuilder.Property(link => link.Value)
+                socialLinkBuilder.Property(static link => link.Value)
                     .HasColumnName("value")
                     .HasMaxLength(500)
                     .IsRequired();

@@ -10,6 +10,7 @@ using IHFiction.SharedKernel.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
+using MongoDB.Bson;
 using MongoDB.Driver;
 
 namespace IHFiction.FictionApi.Features.Authoring;
@@ -28,17 +29,21 @@ internal sealed class DeleteChapter(
 
     public async Task<Result> HandleAsync(Ulid id, ClaimsPrincipal claimsPrincipal, CancellationToken cancellationToken = default)
     {
-        var authResult = await authorizationService.AuthorizeChapterAccessAsync(id, claimsPrincipal, StoryAccessLevel.Delete, true, cancellationToken);
-        if (authResult.IsFailure) return authResult.DomainError;
+        Result<ChapterAuthorizationResult> authResult = await authorizationService.AuthorizeChapterAccessAsync(id, claimsPrincipal, StoryAccessLevel.Delete, true, cancellationToken);
+        if (authResult.IsFailure)
+        {
+            return authResult.DomainError;
+        }
 
-        var chapter = authResult.Value.Chapter;
+
+        Chapter chapter = authResult.Value.Chapter;
 
         if (chapter.DeletedAt.HasValue)
         {
             return Errors.AlreadyDeleted;
         }
 
-        var workBodyId = chapter.WorkBodyId;
+        ObjectId workBodyId = chapter.WorkBodyId;
 
         try
         {
@@ -57,7 +62,7 @@ internal sealed class DeleteChapter(
             return Errors.DatabaseError;
         }
     }
-        public static string EndpointName => nameof(DeleteChapter);
+    public static string EndpointName => nameof(DeleteChapter);
 
     internal sealed class Endpoint : IEndpoint
     {
@@ -65,13 +70,13 @@ internal sealed class DeleteChapter(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapDelete("chapters/{id:ulid}", async (
+            return builder.MapDelete("chapters/{id:ulid}", static async (
                 [FromRoute] Ulid id,
                 DeleteChapter useCase,
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
+                Result result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
 
                 return result.ToDeletedResult();
             })

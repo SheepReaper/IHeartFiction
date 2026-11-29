@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 
@@ -28,16 +29,22 @@ public sealed partial class CookieOidcRefresher(
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var expiresAtToken = context.Properties.GetTokenValue("expires_at");
-        if (!DateTimeOffset.TryParse(expiresAtToken, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var expiresAt))
+        string? expiresAtToken = context.Properties.GetTokenValue("expires_at");
+        if (!DateTimeOffset.TryParse(expiresAtToken, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTimeOffset expiresAt))
+        {
             return;
+        }
 
-        var oidcOptions = oidcOptionsMonitor.Get(oidcScheme);
-        var now = oidcOptions.TimeProvider?.GetUtcNow()
+
+        OpenIdConnectOptions oidcOptions = oidcOptionsMonitor.Get(oidcScheme);
+        DateTimeOffset now = oidcOptions.TimeProvider?.GetUtcNow()
             ?? throw new InvalidOperationException("No time provider configured in OIDC options.");
 
         if (now < expiresAt - TimeSpan.FromSeconds(refreshThresholdSeconds ?? 60))
+        {
             return;
+        }
+
 
         if (context.Principal is null)
         {
@@ -46,7 +53,7 @@ public sealed partial class CookieOidcRefresher(
             return;
         }
 
-        var refreshed = await RefreshPrincipalAsync(context.Properties, context.Principal, oidcScheme, context.HttpContext.RequestAborted);
+        RefreshResult refreshed = await RefreshPrincipalAsync(context.Properties, context.Principal, oidcScheme, context.HttpContext.RequestAborted);
 
         if (refreshed.Status == RefreshStatus.InvalidSession)
         {
@@ -56,7 +63,10 @@ public sealed partial class CookieOidcRefresher(
         }
 
         if (refreshed.Status == RefreshStatus.TransientFailure)
+        {
             return;
+        }
+
 
         context.ShouldRenew = true;
         context.ReplacePrincipal(refreshed.Principal!);
@@ -67,11 +77,14 @@ public sealed partial class CookieOidcRefresher(
     {
         ArgumentNullException.ThrowIfNull(httpContext);
 
-        var authenticateResult = await httpContext.AuthenticateAsync(cookieScheme);
+        AuthenticateResult authenticateResult = await httpContext.AuthenticateAsync(cookieScheme);
         if (!authenticateResult.Succeeded || authenticateResult.Properties is null || authenticateResult.Principal is null)
+        {
             return false;
+        }
 
-        var refreshed = await RefreshPrincipalAsync(authenticateResult.Properties, authenticateResult.Principal, oidcScheme, cancellationToken);
+
+        RefreshResult refreshed = await RefreshPrincipalAsync(authenticateResult.Properties, authenticateResult.Principal, oidcScheme, cancellationToken);
 
         if (refreshed.Status == RefreshStatus.InvalidSession)
         {
@@ -80,7 +93,11 @@ public sealed partial class CookieOidcRefresher(
         }
 
         if (refreshed.Status == RefreshStatus.TransientFailure)
+        {
+
             return false;
+        }
+
 
         authenticateResult.Properties.StoreTokens(refreshed.Tokens!);
         await httpContext.SignInAsync(cookieScheme, refreshed.Principal!, authenticateResult.Properties);
@@ -95,24 +112,24 @@ public sealed partial class CookieOidcRefresher(
     {
         ArgumentNullException.ThrowIfNull(properties);
 
-        var refreshToken = properties.GetTokenValue(OpenIdConnectParameterNames.RefreshToken);
+        string? refreshToken = properties.GetTokenValue(OpenIdConnectParameterNames.RefreshToken);
         if (string.IsNullOrWhiteSpace(refreshToken))
         {
             LogMissingRefreshToken();
             return RefreshResult.InvalidSession();
         }
 
-        var oidcOptions = oidcOptionsMonitor.Get(oidcScheme);
-        var now = oidcOptions.TimeProvider?.GetUtcNow()
+        OpenIdConnectOptions oidcOptions = oidcOptionsMonitor.Get(oidcScheme);
+        DateTimeOffset now = oidcOptions.TimeProvider?.GetUtcNow()
             ?? throw new InvalidOperationException("No time provider configured in OIDC options.");
 
         try
         {
-            var configurationManager = oidcOptions.ConfigurationManager
+            IConfigurationManager<OpenIdConnectConfiguration> configurationManager = oidcOptions.ConfigurationManager
                 ?? throw new InvalidOperationException("No configuration manager configured in OIDC options.");
-            var oidcConfiguration = await configurationManager.GetConfigurationAsync(cancellationToken);
+            OpenIdConnectConfiguration oidcConfiguration = await configurationManager.GetConfigurationAsync(cancellationToken);
 
-            using var body = new FormUrlEncodedContent(new Dictionary<string, string?>
+            using FormUrlEncodedContent body = new(new Dictionary<string, string?>
             {
                 [OpenIdConnectParameterNames.ClientId] = oidcOptions.ClientId,
                 [OpenIdConnectParameterNames.ClientSecret] = oidcOptions.ClientSecret,
@@ -121,9 +138,9 @@ public sealed partial class CookieOidcRefresher(
                 [OpenIdConnectParameterNames.Scope] = string.Join(" ", oidcOptions.Scope),
             });
 
-            using var response = await oidcOptions.Backchannel.PostAsync(new Uri(oidcConfiguration.TokenEndpoint), body, cancellationToken);
-            var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
-            var token = new OpenIdConnectMessage(responseBody);
+            using HttpResponseMessage response = await oidcOptions.Backchannel.PostAsync(new Uri(oidcConfiguration.TokenEndpoint), body, cancellationToken);
+            string responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            OpenIdConnectMessage token = new(responseBody);
 
             if (!response.IsSuccessStatusCode)
             {
@@ -137,10 +154,10 @@ public sealed partial class CookieOidcRefresher(
                 return RefreshResult.TransientFailure();
             }
 
-            var principal = currentPrincipal;
+            ClaimsPrincipal principal = currentPrincipal;
             if (!string.IsNullOrWhiteSpace(token.IdToken))
             {
-                var validationParameters = oidcOptions.TokenValidationParameters.Clone();
+                TokenValidationParameters validationParameters = oidcOptions.TokenValidationParameters.Clone();
 
                 if (oidcOptions.ConfigurationManager is BaseConfigurationManager baseConfigurationManager)
                 {
@@ -152,14 +169,14 @@ public sealed partial class CookieOidcRefresher(
                     validationParameters.IssuerSigningKeys = oidcConfiguration.SigningKeys;
                 }
 
-                var validationResult = await oidcOptions.TokenHandler.ValidateTokenAsync(token.IdToken, validationParameters);
+                TokenValidationResult validationResult = await oidcOptions.TokenHandler.ValidateTokenAsync(token.IdToken, validationParameters);
                 if (!validationResult.IsValid)
                 {
                     LogInvalidIdToken();
                     return RefreshResult.InvalidSession();
                 }
 
-                var validatedIdToken = JwtSecurityTokenConverter.Convert(validationResult.SecurityToken as JsonWebToken);
+                JwtSecurityToken validatedIdToken = JwtSecurityTokenConverter.Convert(validationResult.SecurityToken as JsonWebToken);
                 validatedIdToken.Payload[OpenIdConnectParameterNames.Nonce] = null;
                 _oidcTokenValidator.ValidateTokenResponse(new()
                 {
@@ -207,14 +224,22 @@ public sealed partial class CookieOidcRefresher(
         DateTimeOffset now)
     {
         if (string.IsNullOrWhiteSpace(token.AccessToken))
-            throw new FormatException("The refresh response did not contain an access token.");
+        {
 
-        if (!double.TryParse(token.ExpiresIn, NumberStyles.Float, CultureInfo.InvariantCulture, out var expiresIn)
+            throw new FormatException("The refresh response did not contain an access token.");
+        }
+
+
+        if (!double.TryParse(token.ExpiresIn, NumberStyles.Float, CultureInfo.InvariantCulture, out double expiresIn)
             || !double.IsFinite(expiresIn)
             || expiresIn <= 0)
-            throw new FormatException("The refresh response did not contain a valid expiration.");
+        {
 
-        var tokens = properties.GetTokens().ToDictionary(item => item.Name, StringComparer.Ordinal);
+            throw new FormatException("The refresh response did not contain a valid expiration.");
+        }
+
+
+        Dictionary<string, AuthenticationToken> tokens = properties.GetTokens().ToDictionary(static item => item.Name, StringComparer.Ordinal);
 
         SetToken(tokens, OpenIdConnectParameterNames.AccessToken, token.AccessToken);
         SetToken(tokens, OpenIdConnectParameterNames.IdToken, token.IdToken);
@@ -225,23 +250,34 @@ public sealed partial class CookieOidcRefresher(
         return [.. tokens.Values];
     }
 
-    internal static bool IsInvalidSession(string? error) =>
-        string.Equals(error, "invalid_grant", StringComparison.Ordinal);
+    internal static bool IsInvalidSession(string? error)
+    {
+        return string.Equals(error, "invalid_grant", StringComparison.Ordinal);
+    }
+
 
     private static string? NormalizeError(string? error)
     {
         if (string.IsNullOrWhiteSpace(error))
+        {
+
             return null;
+        }
+
 
         const int maxLength = 64;
-        var normalized = new string([.. error.Where(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-' or '.')]);
+        string normalized = new([.. error.Where(static character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-' or '.')]);
         return normalized.Length <= maxLength ? normalized : normalized[..maxLength];
     }
 
     private static void SetToken(Dictionary<string, AuthenticationToken> tokens, string name, string? value)
     {
         if (!string.IsNullOrWhiteSpace(value))
+        {
+
             tokens[name] = new AuthenticationToken { Name = name, Value = value };
+        }
+
     }
 
     [LoggerMessage(1, LogLevel.Warning, "The OIDC refresh token is missing; the authentication session is no longer refreshable.")]
@@ -277,11 +313,22 @@ public sealed partial class CookieOidcRefresher(
         ClaimsPrincipal? Principal = null,
         IReadOnlyList<AuthenticationToken>? Tokens = null)
     {
-        public static RefreshResult Success(ClaimsPrincipal principal, IReadOnlyList<AuthenticationToken> tokens) =>
-            new(RefreshStatus.Success, principal, tokens);
+        public static RefreshResult Success(ClaimsPrincipal principal, IReadOnlyList<AuthenticationToken> tokens)
+        {
+            return new(RefreshStatus.Success, principal, tokens);
+        }
 
-        public static RefreshResult InvalidSession() => new(RefreshStatus.InvalidSession);
 
-        public static RefreshResult TransientFailure() => new(RefreshStatus.TransientFailure);
+        public static RefreshResult InvalidSession()
+        {
+            return new(RefreshStatus.InvalidSession);
+        }
+
+
+        public static RefreshResult TransientFailure()
+        {
+            return new(RefreshStatus.TransientFailure);
+        }
+
     }
 }

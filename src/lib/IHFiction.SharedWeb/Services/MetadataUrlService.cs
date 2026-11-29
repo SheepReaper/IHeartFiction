@@ -1,6 +1,6 @@
-using Microsoft.Extensions.Options;
-
 using IHFiction.SharedWeb.Configuration;
+
+using Microsoft.Extensions.Options;
 
 namespace IHFiction.SharedWeb.Services;
 
@@ -10,14 +10,9 @@ public sealed class MetadataUrlService(IOptions<SiteUrlOptions> siteUrlOptions)
     {
         get
         {
-            var baseUri = siteUrlOptions.Value.BaseUrl;
+            Uri? baseUri = siteUrlOptions.Value.BaseUrl;
 
-            if (baseUri is null)
-            {
-                throw new InvalidOperationException("BaseUrl must be configured as an absolute HTTP(S) URL.");
-            }
-
-            return baseUri;
+            return baseUri is null ? throw new InvalidOperationException("BaseUrl must be configured as an absolute HTTP(S) URL.") : baseUri;
         }
     }
 
@@ -25,14 +20,11 @@ public sealed class MetadataUrlService(IOptions<SiteUrlOptions> siteUrlOptions)
     {
         ArgumentNullException.ThrowIfNull(pathOrUrl);
 
-        var normalizedPathOrUrl = pathOrUrl.Trim();
+        string normalizedPathOrUrl = pathOrUrl.Trim();
 
-        if (normalizedPathOrUrl.Length == 0)
-        {
-            return BaseUri.ToString();
-        }
-
-        return ToAbsolute(new Uri(normalizedPathOrUrl, UriKind.RelativeOrAbsolute), preserveQueryParameters);
+        return normalizedPathOrUrl.Length == 0
+            ? BaseUri.ToString()
+            : ToAbsolute(new Uri(normalizedPathOrUrl, UriKind.RelativeOrAbsolute), preserveQueryParameters);
     }
 
     public string ToAbsolute(Uri uri, bool preserveQueryParameters = false)
@@ -53,8 +45,8 @@ public sealed class MetadataUrlService(IOptions<SiteUrlOptions> siteUrlOptions)
                 throw new InvalidOperationException("Metadata URLs must use HTTP(S) or be relative paths.");
             }
 
-            var path = preserveQueryParameters ? uri.PathAndQuery : uri.AbsolutePath;
-            var candidate = string.IsNullOrWhiteSpace(path)
+            string path = preserveQueryParameters ? uri.PathAndQuery : uri.AbsolutePath;
+            string candidate = string.IsNullOrWhiteSpace(path)
                 ? "/"
                 : string.Concat(path, uri.Fragment);
 
@@ -66,29 +58,24 @@ public sealed class MetadataUrlService(IOptions<SiteUrlOptions> siteUrlOptions)
         return preserveQueryParameters ? absoluteUri.ToString() : RemoveQueryParameters(absoluteUri);
     }
 
-    public string? ToAbsoluteOrNull(string? pathOrUrl, bool preserveQueryParameters = false) =>
-        string.IsNullOrWhiteSpace(pathOrUrl)
+    public string? ToAbsoluteOrNull(string? pathOrUrl, bool preserveQueryParameters = false)
+    {
+        return string.IsNullOrWhiteSpace(pathOrUrl)
             ? null
             : ToAbsoluteOrNull(new Uri(pathOrUrl.Trim(), UriKind.RelativeOrAbsolute), preserveQueryParameters);
+    }
+
 
     public string? ToAbsoluteOrNull(Uri? uri, bool preserveQueryParameters = false)
     {
-        if (uri is null)
-        {
-            return null;
-        }
-
-        if (uri.IsAbsoluteUri && !IsSupportedAbsoluteScheme(uri))
-        {
-            return null;
-        }
-
-        return ToAbsolute(uri, preserveQueryParameters);
+        return uri is null || (uri.IsAbsoluteUri && !IsSupportedAbsoluteScheme(uri))
+            ? null
+            : ToAbsolute(uri, preserveQueryParameters);
     }
 
     private static string RemoveQueryParameters(Uri uri)
     {
-        var builder = new UriBuilder(uri)
+        UriBuilder builder = new(uri)
         {
             Query = string.Empty
         };
@@ -96,13 +83,22 @@ public sealed class MetadataUrlService(IOptions<SiteUrlOptions> siteUrlOptions)
         return builder.Uri.ToString();
     }
 
-    private static bool IsSupportedAbsoluteScheme(Uri uri) =>
-        IsHttpScheme(uri) || IsFileScheme(uri);
+    private static bool IsSupportedAbsoluteScheme(Uri uri)
+    {
+        return IsHttpScheme(uri) || IsFileScheme(uri);
+    }
 
-    private static bool IsHttpScheme(Uri uri) =>
-        string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+
+    private static bool IsHttpScheme(Uri uri)
+    {
+        return string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+    }
 
-    private static bool IsFileScheme(Uri uri) =>
-        string.Equals(uri.Scheme, Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsFileScheme(Uri uri)
+    {
+        return string.Equals(uri.Scheme, Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase);
+    }
+
 }

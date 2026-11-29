@@ -12,9 +12,9 @@ internal static class RequestAgentIdentityClaim
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            var routes = CreateEndpointGroup(builder);
+            RouteGroupBuilder routes = CreateEndpointGroup(builder);
 
-            return routes.MapPost("/agent/identity/claim", () => ProtocolError(
+            return routes.MapPost("/agent/identity/claim", static () => ProtocolError(
                 "invalid_request",
                 "identity_assertion registrations receive claim ceremony details from /agent/identity."))
                 .ExcludeFromDescription();

@@ -28,17 +28,21 @@ public class MongoDbFixtureTests(MongoDbFixture fixture) : IClassFixture<MongoDb
     public async Task MongoDbFixture_ShouldSupportBasicOperations()
     {
         // Skip if not available
-        if (!fixture.IsAvailable || fixture.Client == null) return;
+        if (!fixture.IsAvailable || fixture.Client == null)
+        {
+            return;
+        }
 
-        var database = fixture.Client.GetDatabase("test");
-        var collection = database.GetCollection<TestDocument>("testCollection");
+
+        IMongoDatabase database = fixture.Client.GetDatabase("test");
+        IMongoCollection<TestDocument> collection = database.GetCollection<TestDocument>("testCollection");
 
         // Insert a test document
-        var testDoc = new TestDocument { Name = "Test", Value = 42 };
+        TestDocument testDoc = new() { Name = "Test", Value = 42 };
         await collection.InsertOneAsync(testDoc, cancellationToken: TestContext.Current.CancellationToken);
 
         // Retrieve the document
-        var retrieved = await collection.Find(d => d.Name == "Test").FirstOrDefaultAsync(TestContext.Current.CancellationToken);
+        TestDocument retrieved = await collection.Find(d => d.Name == "Test").FirstOrDefaultAsync(TestContext.Current.CancellationToken);
 
         Assert.NotNull(retrieved);
         Assert.NotEqual(ObjectId.Empty, retrieved.Id);

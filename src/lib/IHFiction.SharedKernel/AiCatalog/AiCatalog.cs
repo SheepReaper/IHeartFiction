@@ -8,8 +8,8 @@ public static class AiCatalog
 
     public static AiCatalogDocument CreateDocument(Uri? siteBaseUri = null, Uri? apiBaseUri = null)
     {
-        var site = siteBaseUri?.ToString().TrimEnd('/') ?? "https://iheartfiction.net";
-        var api = apiBaseUri?.ToString().TrimEnd('/') ?? "https://api.iheartfiction.net";
+        string site = siteBaseUri?.ToString().TrimEnd('/') ?? "https://iheartfiction.net";
+        string api = apiBaseUri?.ToString().TrimEnd('/') ?? "https://api.iheartfiction.net";
 
         return new AiCatalogDocument(
             SpecVersion,
@@ -70,8 +70,8 @@ public static class AiCatalog
 
     public static DidWebDocument CreateDidDocument(Uri? siteBaseUri = null, Uri? apiBaseUri = null)
     {
-        var site = siteBaseUri?.ToString().TrimEnd('/') ?? "https://iheartfiction.net";
-        var api = apiBaseUri?.ToString().TrimEnd('/') ?? "https://api.iheartfiction.net";
+        string site = siteBaseUri?.ToString().TrimEnd('/') ?? "https://iheartfiction.net";
+        string api = apiBaseUri?.ToString().TrimEnd('/') ?? "https://api.iheartfiction.net";
 
         return new DidWebDocument(
             ["https://www.w3.org/ns/did/v1"],

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace IHFiction.WebClient.Infrastructure;
@@ -15,14 +16,11 @@ internal sealed class FictionApiHealthCheck(IHttpClientFactory httpClientFactory
     {
         try
         {
-            var client = httpClientFactory.CreateClient(ClientName);
-            using var response = await client.GetAsync(HealthEndpointUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            if (response.IsSuccessStatusCode)
-            {
-                return HealthCheckResult.Healthy("Fiction API is healthy.");
-            }
-
-            return HealthCheckResult.Unhealthy($"Fiction API returned status {(int)response.StatusCode} {response.ReasonPhrase}.");
+            HttpClient client = httpClientFactory.CreateClient(ClientName);
+            using HttpResponseMessage response = await client.GetAsync(HealthEndpointUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            return response.IsSuccessStatusCode
+                ? HealthCheckResult.Healthy("Fiction API is healthy.")
+                : HealthCheckResult.Unhealthy($"Fiction API returned status {(int)response.StatusCode} {response.ReasonPhrase}.");
         }
         catch (Exception ex)
         {

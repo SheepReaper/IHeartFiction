@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -21,7 +22,7 @@ public sealed class LogoutFormRenderingTests
     [InlineData(null, "/")]
     public async Task AuthenticatedMenu_PostsCascadedDestinationWithAntiforgeryToken(string? destination, string expected)
     {
-        var services = new ServiceCollection();
+        ServiceCollection services = new();
         services.AddLogging();
         services.AddAuthorizationCore();
         services.AddCascadingAuthenticationState();
@@ -29,13 +30,13 @@ public sealed class LogoutFormRenderingTests
         services.AddSingleton<NavigationManager, TestNavigation>();
         services.AddSingleton<LoaderService>();
         services.AddSingleton<AntiforgeryStateProvider, TokenState>();
-        using var httpClient = new HttpClient();
+        using HttpClient httpClient = new();
         services.AddSingleton(new AccountService(new FictionApiClient(httpClient)));
-        await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        await using HtmlRenderer renderer = new(provider, provider.GetRequiredService<ILoggerFactory>());
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<CascadingValue<string>>(ParameterView.FromDictionary(
+            HtmlRootComponent component = await renderer.RenderComponentAsync<CascadingValue<string>>(ParameterView.FromDictionary(
                 new Dictionary<string, object?>
                 {
                     [nameof(CascadingValue<>.Name)] = "LogoutReturnUrl",
@@ -56,7 +57,7 @@ public sealed class LogoutFormRenderingTests
     [Fact]
     public async Task Unauthenticated_RendersNavigableSignUpAndLogInLinks()
     {
-        var services = new ServiceCollection();
+        ServiceCollection services = new();
         services.AddLogging();
         services.AddAuthorizationCore();
         services.AddCascadingAuthenticationState();
@@ -64,14 +65,14 @@ public sealed class LogoutFormRenderingTests
         services.AddSingleton<NavigationManager, TestNavigation>();
         services.AddSingleton<LoaderService>();
         services.AddSingleton<AntiforgeryStateProvider, TokenState>();
-        using var httpClient = new HttpClient();
+        using HttpClient httpClient = new();
         services.AddSingleton(new AccountService(new FictionApiClient(httpClient)));
-        await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        await using HtmlRenderer renderer = new(provider, provider.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<LoginDisplay>(ParameterView.Empty);
+            HtmlRootComponent component = await renderer.RenderComponentAsync<LoginDisplay>(ParameterView.Empty);
             return component.ToHtmlString();
         });
 
@@ -89,22 +90,36 @@ public sealed class LogoutFormRenderingTests
     private sealed class SignedOutState : AuthenticationStateProvider
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync()
-            => Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity())));
+        {
+            return Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity())));
+        }
+
     }
 
     private sealed class SignedInState : AuthenticationStateProvider
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync()
-            => Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "Reader")], "test"))));
+        {
+            return Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "Reader")], "test"))));
+        }
+
     }
 
     private sealed class TestNavigation : NavigationManager
     {
-        public TestNavigation() => Initialize("https://example.test/", "https://example.test/stories");
+        public TestNavigation()
+        {
+            Initialize("https://example.test/", "https://example.test/stories");
+        }
+
     }
 
     private sealed class TokenState : AntiforgeryStateProvider
     {
-        public override AntiforgeryRequestToken GetAntiforgeryToken() => new("test-token", "__RequestVerificationToken");
+        public override AntiforgeryRequestToken GetAntiforgeryToken()
+        {
+            return new("test-token", "__RequestVerificationToken");
+        }
+
     }
 }

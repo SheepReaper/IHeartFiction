@@ -5,6 +5,7 @@ using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Features.Authoring;
+using IHFiction.SharedKernel.Infrastructure;
 using IHFiction.SharedKernel.Markdown;
 
 using Microsoft.EntityFrameworkCore;
@@ -49,7 +50,7 @@ public sealed class UpdateStoryContentMarkdownTests : BaseIntegrationTest, IConf
         // Setup mock behavior
         _dateTimeProvider.GetUtcNow().Returns(new DateTimeOffset(DateTime.UtcNow));
 
-        var markdownOptions = new MarkdownOptions();
+        MarkdownOptions markdownOptions = new();
         markdownOptions.AllowedImageDomains.Add("imgur.com");
         markdownOptions.AllowedImageDomains.Add("example.com");
         markdownOptions.MaxBase64ImageSizeBytes = 5 * 1024 * 1024; // 5MB
@@ -70,9 +71,10 @@ public sealed class UpdateStoryContentMarkdownTests : BaseIntegrationTest, IConf
     public async Task UpdateStoryContent_WithValidMarkdown_ReturnsSuccess()
     {
         // Arrange
-        var (storyId, authorId, claimsPrincipal) = await CreateTestStoryAsync();
 
-        var request = new UpdateStoryContent.UpdateStoryContentBody(
+        (Ulid storyId, _, ClaimsPrincipal? claimsPrincipal) = await CreateTestStoryAsync();
+
+        UpdateStoryContent.UpdateStoryContentBody request = new(
             Content: """
                 # Chapter 1: The Beginning
 
@@ -99,26 +101,27 @@ public sealed class UpdateStoryContentMarkdownTests : BaseIntegrationTest, IConf
             Note2: "Another *formatted* note.");
 
         // Act
-        var result = await _useCase.HandleAsync(storyId, request, claimsPrincipal, TestContext.Current.CancellationToken);
+        Result<UpdateStoryContent.UpdateStoryContentResponse> result = await _useCase.HandleAsync(storyId, request, claimsPrincipal, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Value);
-        Assert.Equal(storyId, ((dynamic)result.Value!).StoryId);
+        Assert.Equal(storyId, ((dynamic)result.Value).StoryId);
     }
 
     [Fact]
     public async Task UpdateStoryContent_WithValidBase64Image_ReturnsSuccess()
     {
         // Arrange
-        var (storyId, authorId, claimsPrincipal) = await CreateTestStoryAsync();
+
+        (Ulid storyId, _, ClaimsPrincipal? claimsPrincipal) = await CreateTestStoryAsync();
 
         // Small valid base64 PNG (1x1 transparent pixel)
-        var request = new UpdateStoryContent.UpdateStoryContentBody(
+        UpdateStoryContent.UpdateStoryContentBody request = new(
             Content: "![Embedded image](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==)");
 
         // Act
-        var result = await _useCase.HandleAsync(storyId, request, claimsPrincipal, TestContext.Current.CancellationToken);
+        Result<UpdateStoryContent.UpdateStoryContentResponse> result = await _useCase.HandleAsync(storyId, request, claimsPrincipal, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
@@ -128,9 +131,10 @@ public sealed class UpdateStoryContentMarkdownTests : BaseIntegrationTest, IConf
     public async Task UpdateStoryContent_WithComplexValidMarkdown_ReturnsSuccess()
     {
         // Arrange
-        var (storyId, authorId, claimsPrincipal) = await CreateTestStoryAsync();
 
-        var request = new UpdateStoryContent.UpdateStoryContentBody(
+        (Ulid storyId, _, ClaimsPrincipal? claimsPrincipal) = await CreateTestStoryAsync();
+
+        UpdateStoryContent.UpdateStoryContentBody request = new(
             Content: """
                 # The Epic Tale
 
@@ -176,24 +180,26 @@ public sealed class UpdateStoryContentMarkdownTests : BaseIntegrationTest, IConf
             Note2: "*Editor's Note:* Great start! Looking forward to the next chapter.");
 
         // Act
-        var result = await _useCase.HandleAsync(storyId, request, claimsPrincipal, TestContext.Current.CancellationToken);
+        Result<UpdateStoryContent.UpdateStoryContentResponse> result = await _useCase.HandleAsync(storyId, request, claimsPrincipal, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Value);
-        Assert.Equal(storyId, ((dynamic)result.Value!).StoryId);
+        Assert.Equal(storyId, ((dynamic)result.Value).StoryId);
     }
 
     private async Task<(Ulid storyId, Ulid authorId, ClaimsPrincipal claimsPrincipal)> CreateTestStoryAsync(ObjectId? workBodyId = null)
     {
-        var userId = Guid.NewGuid();
-        var author = new Author
+        Guid userId = Guid.NewGuid();
+        Author author = new()
+
         {
             Name = "Test Author",
             UserId = userId
         };
 
-        var story = new Story
+        Story story = new()
+
         {
             Title = "Test Story",
             Description = "A test story for markdown testing",
@@ -202,14 +208,17 @@ public sealed class UpdateStoryContentMarkdownTests : BaseIntegrationTest, IConf
         };
 
         if (workBodyId.HasValue)
+        {
             story.WorkBodyId = workBodyId.Value;
+        }
+
 
         _dbContext.Authors.Add(author);
         _dbContext.Stories.Add(story);
         await _dbContext.SaveChangesAsync();
 
         // Create ClaimsPrincipal for the test user
-        var claimsPrincipal = new ClaimsPrincipal(new ClaimsIdentity(
+        ClaimsPrincipal claimsPrincipal = new(new ClaimsIdentity(
         [
             new Claim(ClaimTypes.NameIdentifier, userId.ToString())
         ]));
@@ -235,9 +244,13 @@ public sealed class UpdateStoryContentMarkdownTests : BaseIntegrationTest, IConf
 
     protected override async ValueTask DisposeAsyncCore()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
 
         // Close all connections before deleting databases
+
         await _dbContext.Database.CloseConnectionAsync();
 
         // Use EnsureDeletedAsync for proper async database deletion

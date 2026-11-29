@@ -16,7 +16,7 @@ public sealed class LinksetDocumentTests
                 ServiceDocumentation: [new("https://api.example.test/docs", "text/html")])
         ]);
 
-        var json = JsonSerializer.Serialize(document);
+        string json = JsonSerializer.Serialize(document);
 
         Assert.DoesNotContain(":null", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"item\"", json, StringComparison.Ordinal);

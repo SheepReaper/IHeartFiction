@@ -17,15 +17,18 @@ public partial class StoryService(FictionApiClient client, ILogger<StoryService>
         string? search = null,
         int? pageSize = 20,
         CancellationToken cancellationToken = default)
-        => await client.ListTagsAsync(
-            page: 1,
-            pageSize: pageSize,
-            q: search,
-            sort: "value",
-            fields: null,
-            category: null,
-            subcategory: null,
-            cancellationToken: cancellationToken).HandleApiException();
+    {
+        return await client.ListTagsAsync(
+                page: 1,
+                pageSize: pageSize,
+                q: search,
+                sort: "value",
+                fields: null,
+                category: null,
+                subcategory: null,
+                cancellationToken: cancellationToken).HandleApiException();
+    }
+
 
     public async ValueTask<Result<LinkedOfAddTagsToStoryResponse>> AddTagsToStoryAsync(
         Ulid storyId,
@@ -39,12 +42,9 @@ public partial class StoryService(FictionApiClient client, ILogger<StoryService>
 
         ArgumentNullException.ThrowIfNull(tags);
 
-        if (tags.Count == 0)
-        {
-            return new DomainError("StoryService.AddTagsToStory", "At least one tag must be provided.");
-        }
-
-        return await client.AddTagsToStoryAsync(
+        return tags.Count == 0
+            ? (Result<LinkedOfAddTagsToStoryResponse>)new DomainError("StoryService.AddTagsToStory", "At least one tag must be provided.")
+            : await client.AddTagsToStoryAsync(
             storyId,
             new AddTagsToStoryBody { Tags = [.. tags] },
             null,
@@ -55,35 +55,44 @@ public partial class StoryService(FictionApiClient client, ILogger<StoryService>
     public async ValueTask<Result> PublishWorkAsync(
         Ulid id,
         bool publishAll = false,
-        CancellationToken cancellationToken = default) => id == Ulid.Empty
+        CancellationToken cancellationToken = default)
+    {
+        return id == Ulid.Empty
             ? DomainError.EmptyUlid
             : await client.PublishWorkAsync(id, new() { PublishAll = publishAll }, null, cancellationToken).HandleApiException();
+    }
 
     public async ValueTask<Result> PublishWorkAsync(
         string id,
         bool publishAll = false,
         CancellationToken cancellationToken = default)
-        => !Ulid.TryParse(id, out var ulid)
-            ? DomainError.InvalidUlid
-            : await PublishWorkAsync(ulid, publishAll, cancellationToken);
-
+    {
+        return !Ulid.TryParse(id, out Ulid ulid)
+                ? DomainError.InvalidUlid
+                : await PublishWorkAsync(ulid, publishAll, cancellationToken);
+    }
 
     public async ValueTask<Result> ConvertStoryTypeAsync(
         Ulid id,
         ConvertStoryTypeBody body,
         CancellationToken cancellationToken = default
-    ) => id == Ulid.Empty
+    )
+    {
+        return id == Ulid.Empty
             ? DomainError.EmptyUlid
             : await client.ConvertStoryTypeAsync(id, body, cancellationToken).HandleApiException();
+    }
 
     public async ValueTask<Result> ConvertStoryTypeAsync(
         string id,
         ConvertStoryTypeBody body,
         CancellationToken cancellationToken = default
-    ) => !Ulid.TryParse(id, out var ulid)
+    )
+    {
+        return !Ulid.TryParse(id, out Ulid ulid)
         ? DomainError.InvalidUlid
         : await ConvertStoryTypeAsync(ulid, body, cancellationToken);
-
+    }
 
     public async ValueTask<Result<LinkedOfUnpublishStoryResponse>> UnpublishStoryAsync(
         Ulid id,
@@ -100,73 +109,102 @@ public partial class StoryService(FictionApiClient client, ILogger<StoryService>
         string id,
         string? fields = null,
         CancellationToken cancellationToken = default
-    ) => !Ulid.TryParse(id, out var ulid)
+    )
+    {
+        return !Ulid.TryParse(id, out Ulid ulid)
         ? DomainError.InvalidUlid
         : await UnpublishStoryAsync(ulid, fields, cancellationToken);
-
+    }
 
     public async ValueTask<Result> DeleteStoryAsync(
         Ulid id,
         CancellationToken cancellationToken = default
-    ) => id == Ulid.Empty
+    )
+    {
+        return id == Ulid.Empty
         ? DomainError.EmptyUlid
         : await client.DeleteStoryAsync(id, cancellationToken).HandleApiException();
+    }
+
 
     public async ValueTask<Result> DeleteStoryAsync(
         string id,
         CancellationToken cancellationToken = default
-    ) => !Ulid.TryParse(id, out var ulid)
+    )
+    {
+        return !Ulid.TryParse(id, out Ulid ulid)
         ? DomainError.InvalidUlid
         : await DeleteStoryAsync(ulid, cancellationToken);
+    }
+
 
     public async ValueTask<Result<LinkedOfCreateStoryResponse>> CreateStoryAsync(
         CreateStoryBody body,
         string? fields = null,
         CancellationToken cancellationToken = default
-    ) => await client.CreateStoryAsync(body, fields, cancellationToken).HandleApiException();
+    )
+    {
+        return await client.CreateStoryAsync(body, fields, cancellationToken).HandleApiException();
+    }
 
     public async ValueTask<Result<LinkedOfUpdateStoryMetadataResponse>> UpdateStoryMetadataAsync(
         Ulid id,
         UpdateStoryMetadataBody body,
         string? fields = null,
         CancellationToken cancellationToken = default
-    ) => id == Ulid.Empty
+    )
+    {
+        return id == Ulid.Empty
         ? DomainError.EmptyUlid
         : await client.UpdateStoryMetadataAsync(id, body, fields, cancellationToken).HandleApiException();
+    }
 
     public async ValueTask<Result<LinkedOfUpdateStoryMetadataResponse>> UpdateStoryMetadataAsync(
         string id,
         UpdateStoryMetadataBody body,
         string? fields = null,
         CancellationToken cancellationToken = default
-    ) => !Ulid.TryParse(id, out var ulid)
+    )
+    {
+        return !Ulid.TryParse(id, out Ulid ulid)
         ? DomainError.InvalidUlid
         : await UpdateStoryMetadataAsync(ulid, body, fields, cancellationToken);
+    }
 
     public async ValueTask<Result<LinkedOfUpdateStoryContentResponse>> UpdateStoryContentAsync(
         Ulid id,
         UpdateStoryContentBody body,
         string? fields = null,
         CancellationToken cancellationToken = default
-    ) => id == Ulid.Empty
+    )
+    {
+        return id == Ulid.Empty
         ? DomainError.EmptyUlid
         : await client.UpdateStoryContentAsync(id, body, fields, cancellationToken).HandleApiException();
+    }
 
     public async ValueTask<Result<LinkedOfUpdateStoryContentResponse>> UpdateStoryContentAsync(
         string id,
         UpdateStoryContentBody body,
         string? fields = null,
         CancellationToken cancellationToken = default
-    ) => !Ulid.TryParse(id, out var ulid)
+    )
+    {
+        return !Ulid.TryParse(id, out Ulid ulid)
         ? DomainError.InvalidUlid
         : await UpdateStoryContentAsync(ulid, body, fields, cancellationToken);
+    }
 
     public async ValueTask<Result<LinkedOfDeleteStoryCoverResponse>> DeleteStoryCoverAsync(
         Ulid id,
         CancellationToken cancellationToken = default
-    ) => id == Ulid.Empty
+    )
+    {
+        return id == Ulid.Empty
         ? DomainError.EmptyUlid
         : await client.DeleteStoryCoverAsync(id, cancellationToken).HandleApiException();
+    }
+
 
     public async ValueTask<Result<LinkedOfUploadStoryCoverResponse>> UploadStoryCoverAsync(
         Ulid id,

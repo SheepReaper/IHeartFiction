@@ -6,16 +6,18 @@ internal sealed record WatchdogTargetAnnotation(string ResourceName, string Serv
 /// <summary>Opt-in watchdog integration for Aspire compute resources.</summary>
 internal static class WatchdogExtensions
 {
-    /// <summary>Monitor this service from the production Swarm overlay.</summary>
-    public static IResourceBuilder<TResource> WithWatchdog<TResource>(
-        this IResourceBuilder<TResource> builder,
-        string? host = null,
-        int port = 8080,
-        bool restartOnFailure = false)
-        where TResource : IComputeResource
+    extension<TResource>(IResourceBuilder<TResource> builder) where TResource : IComputeResource
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(port);
+        /// <summary>Monitor this service from the production Swarm overlay.</summary>
+        public IResourceBuilder<TResource> WithWatchdog(
+            string? host = null,
+            int port = 8080,
+            bool restartOnFailure = false)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(port);
 
-        return builder.WithWatchdogRegistration(host ?? builder.Resource.Name, port, restartOnFailure);
+            return builder.WithWatchdogRegistration(host ?? builder.Resource.Name, port, restartOnFailure);
+        }
     }
+
 }

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 
 using IHFiction.Data.Contexts;
+using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Features.Discovery;
@@ -35,7 +36,7 @@ internal sealed class DeleteStoryCover(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var authResult = await authorizationService.AuthorizeStoryAccessAsync(
+        Result<StoryAuthorizationResult> authResult = await authorizationService.AuthorizeStoryAccessAsync(
             id,
             claimsPrincipal,
             StoryAccessLevel.Edit,
@@ -46,9 +47,9 @@ internal sealed class DeleteStoryCover(
             return authResult.DomainError;
         }
 
-        var (story, _, _) = authResult.Value;
+        (Story? story, Data.Authors.Domain.Author _, StoryPermissions _) = authResult.Value;
 
-        var existingCover = await context.StoryCovers
+        StoryCover? existingCover = await context.StoryCovers
             .SingleOrDefaultAsync(cover => cover.StoryId == story.Id, cancellationToken);
 
         if (existingCover is null)
@@ -82,14 +83,14 @@ internal sealed class DeleteStoryCover(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapDelete("stories/{id:ulid}/cover", async (
+            return builder.MapDelete("stories/{id:ulid}/cover", static async (
                 [FromRoute] Ulid id,
                 DeleteStoryCover useCase,
                 LinkService linker,
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
+                Result<DeleteStoryCoverResponse> result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetStoryCover.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])

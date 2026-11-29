@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
+using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Infrastructure;
@@ -65,28 +67,44 @@ internal sealed class UnpublishStory(
         CancellationToken cancellationToken = default)
     {
         // Get the current author
-        var authorResult = await userService.GetAuthorAsync(claimsPrincipal, cancellationToken);
-        if (authorResult.IsFailure) return Errors.AuthorNotFound;
+        Result<Author> authorResult = await userService.GetAuthorAsync(claimsPrincipal, cancellationToken);
+        if (authorResult.IsFailure)
+        {
+            return Errors.AuthorNotFound;
+        }
 
-        var author = authorResult.Value;
+
+        Author author = authorResult.Value;
 
         // Get the story with related data
-        var story = await context.Stories
+        Story? story = await context.Stories
             .Include(s => s.Owner)
             .Include(s => s.Chapters)
             .Include(s => s.Books)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 
         if (story is null)
+        {
+
             return Errors.StoryNotFound;
+        }
 
         // Check authorization - only the story owner can unpublish (not collaborators)
+
         if (story.OwnerId != author.Id)
+        {
+
             return Errors.OnlyOwnerCanUnpublish;
+        }
 
         // Check if story is currently published
+
         if (!story.IsPublished)
+        {
+
             return Errors.NotPublished;
+        }
+
 
         try
         {
@@ -123,7 +141,7 @@ internal sealed class UnpublishStory(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPost("stories/{id:ulid}/unpublish", async (
+            return builder.MapPost("stories/{id:ulid}/unpublish", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] UnpublishStoryQuery query,
                 UnpublishStory useCase,
@@ -131,7 +149,7 @@ internal sealed class UnpublishStory(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
+                Result<UnpublishStoryResponse> result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetOwnStoryContent.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])

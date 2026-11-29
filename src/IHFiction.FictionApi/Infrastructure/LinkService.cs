@@ -12,7 +12,7 @@ internal sealed class LinkService(LinkGenerator linkGenerator, IHttpContextAcces
     {
         ArgumentNullException.ThrowIfNull(httpContextAccessor.HttpContext);
 
-        var href = linkGenerator.GetUriByName(
+        string? href = linkGenerator.GetUriByName(
            httpContextAccessor.HttpContext,
            endpointName,
            [with(values)]);
@@ -26,5 +26,9 @@ internal sealed class LinkService(LinkGenerator linkGenerator, IHttpContextAcces
     public LinkItem Create<TUseCase>(
         string rel,
         string? method = null,
-        IEnumerable<KeyValuePair<string, string?>>? values = null) where TUseCase : INameEndpoint<TUseCase> => Create(TUseCase.EndpointName, rel, method, values);
+        IEnumerable<KeyValuePair<string, string?>>? values = null) where TUseCase : INameEndpoint<TUseCase>
+    {
+        return Create(TUseCase.EndpointName, rel, method, values);
+    }
+
 }

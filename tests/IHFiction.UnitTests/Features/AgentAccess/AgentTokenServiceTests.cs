@@ -15,25 +15,25 @@ public sealed class AgentTokenServiceTests
     [Fact]
     public void CreateAccessToken_UsesAgentIssuerAudienceAndReadOnlyScopes()
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using var service = new AgentTokenService(Options.Create(new AgentAuthOptions
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using AgentTokenService service = new(Options.Create(new AgentAuthOptions
         {
             Issuer = new Uri("https://api.example.test"),
             Audience = "fiction-api",
             SigningKeyPem = key.ExportECPrivateKeyPem(),
             SigningKeyId = "test-key",
         }));
-        var registrationId = Ulid.NewUlid();
-        var userId = Guid.NewGuid();
+        Ulid registrationId = Ulid.NewUlid();
+        Guid userId = Guid.NewGuid();
 
-        var encoded = service.CreateAccessToken(
+        string encoded = service.CreateAccessToken(
             registrationId,
             userId,
             DateTime.UtcNow,
-            out var jti,
+            out string? jti,
             out _);
 
-        var token = new JwtSecurityTokenHandler().ReadJwtToken(encoded);
+        JwtSecurityToken token = new JwtSecurityTokenHandler().ReadJwtToken(encoded);
         token.Issuer.Should().Be("https://api.example.test");
         token.Audiences.Should().ContainSingle("fiction-api");
         token.Claims.Should().Contain(x => x.Type == JwtRegisteredClaimNames.Sub && x.Value == userId.ToString());
@@ -45,14 +45,14 @@ public sealed class AgentTokenServiceTests
     [Fact]
     public void CreateJwksDocument_DoesNotExposePrivateKeyMaterial()
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using var service = new AgentTokenService(Options.Create(new AgentAuthOptions
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using AgentTokenService service = new(Options.Create(new AgentAuthOptions
         {
             Issuer = new Uri("https://api.example.test"),
             SigningKeyPem = key.ExportECPrivateKeyPem(),
         }));
 
-        var json = JsonSerializer.Serialize(service.CreateJwksDocument());
+        string json = JsonSerializer.Serialize(service.CreateJwksDocument());
 
         json.Should().Contain("\"kty\":\"EC\"");
         json.Should().Contain("\"x\":");
@@ -63,23 +63,23 @@ public sealed class AgentTokenServiceTests
     [Fact]
     public void CreateServiceAssertion_UsesProtocolTokenTypeAndRegistrationSubject()
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using var service = new AgentTokenService(Options.Create(new AgentAuthOptions
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using AgentTokenService service = new(Options.Create(new AgentAuthOptions
         {
             Issuer = new Uri("https://api.example.test"),
             Audience = "fiction-api",
             SigningKeyPem = key.ExportECPrivateKeyPem(),
             SigningKeyId = "test-key",
         }));
-        var registrationId = Ulid.NewUlid();
+        Ulid registrationId = Ulid.NewUlid();
 
-        var encoded = service.CreateServiceAssertion(
+        string encoded = service.CreateServiceAssertion(
             registrationId,
             Guid.NewGuid(),
             DateTime.UtcNow,
             out _);
 
-        var token = new JwtSecurityTokenHandler().ReadJwtToken(encoded);
+        JwtSecurityToken token = new JwtSecurityTokenHandler().ReadJwtToken(encoded);
         token.Header.Typ.Should().Be("oauth-id-jag+jwt");
         token.Subject.Should().Be(registrationId.ToString());
         token.Audiences.Should().ContainSingle("https://api.example.test");

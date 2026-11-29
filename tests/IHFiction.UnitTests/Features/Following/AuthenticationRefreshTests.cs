@@ -13,18 +13,18 @@ public sealed class AuthenticationRefreshTests
     [InlineData(true)]
     public async Task InitialLookup_AuthenticationChanges_DiscardsOldFollowState(bool story)
     {
-        var id = Ulid.NewUlid();
-        var oldLookup = new TaskCompletionSource<GetDeviceFollowsResponse>();
-        var deviceCalls = 0;
-        var client = Client();
+        Ulid id = Ulid.NewUlid();
+        TaskCompletionSource<GetDeviceFollowsResponse> oldLookup = new();
+        int deviceCalls = 0;
+        FictionApiClient client = Client();
         client.GetDeviceFollowsAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(_ => ++deviceCalls == 1 ? oldLookup.Task : Task.FromResult(new GetDeviceFollowsResponse()));
-        await using var host = new AuthenticationComponentHost(story ? typeof(StoryFollowButton) : typeof(AuthorFollowButton), client,
+        await using AuthenticationComponentHost host = new(story ? typeof(StoryFollowButton) : typeof(AuthorFollowButton), client,
             new() { [story ? "StoryId" : "AuthorId"] = story ? id : id.ToString() });
         await host.Renderer.Dispatcher.InvokeAsync(async () =>
         {
             await host.RenderAsync(AuthenticationComponentHost.State(null));
-            var initial = host.HydrateAsync();
+            Task initial = host.HydrateAsync();
             await host.ChangeAuthenticationAsync(AuthenticationComponentHost.State("new-user"));
             await host.ParametersChanged;
             oldLookup.SetResult(new GetDeviceFollowsResponse
@@ -42,14 +42,14 @@ public sealed class AuthenticationRefreshTests
     [Fact]
     public async Task Following_OlderReloadCompletesLast_PreservesLatestDataAndRequestIdentity()
     {
-        var pending = new TaskCompletionSource<GetOwnFollowsResponse>();
-        var client = Client();
+        TaskCompletionSource<GetOwnFollowsResponse> pending = new();
+        FictionApiClient client = Client();
         client.GetOwnFollowsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(pending.Task);
-        await using var host = new AuthenticationComponentHost(typeof(IHFiction.SharedWeb.Features.Following.Following), client);
+        await using AuthenticationComponentHost host = new(typeof(IHFiction.SharedWeb.Features.Following.Following), client);
         await host.Renderer.Dispatcher.InvokeAsync(async () =>
         {
             await host.RenderAsync(AuthenticationComponentHost.State("old-user"));
-            var initial = host.HydrateAsync();
+            Task initial = host.HydrateAsync();
             await host.ChangeAuthenticationAsync(AuthenticationComponentHost.State(null));
             await host.ParametersChanged;
             pending.SetResult(new GetOwnFollowsResponse
@@ -66,20 +66,20 @@ public sealed class AuthenticationRefreshTests
     [Fact]
     public async Task Following_OldReloadFinishesWhileNewReloadPending_DoesNotHideLoader()
     {
-        var old = new TaskCompletionSource<GetOwnFollowsResponse>();
-        var current = new TaskCompletionSource<GetOwnFollowsResponse>();
-        var client = Client();
+        TaskCompletionSource<GetOwnFollowsResponse> old = new();
+        TaskCompletionSource<GetOwnFollowsResponse> current = new();
+        FictionApiClient client = Client();
         client.GetOwnFollowsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(old.Task, current.Task);
-        await using var host = new AuthenticationComponentHost(typeof(IHFiction.SharedWeb.Features.Following.Following), client);
+        await using AuthenticationComponentHost host = new(typeof(IHFiction.SharedWeb.Features.Following.Following), client);
         await host.Renderer.Dispatcher.InvokeAsync(async () =>
         {
             await host.RenderAsync(AuthenticationComponentHost.State("first"));
-            var initial = host.HydrateAsync();
+            Task initial = host.HydrateAsync();
             await host.ChangeAuthenticationAsync(AuthenticationComponentHost.State("second"));
-            var latest = host.ParametersChanged;
+            Task latest = host.ParametersChanged;
             old.SetResult(new GetOwnFollowsResponse());
             await initial;
-            var stillLoading = host.Loader.IsLoading;
+            bool stillLoading = host.Loader.IsLoading;
             current.SetResult(new GetOwnFollowsResponse());
             await latest;
             Assert.True(stillLoading);
@@ -89,7 +89,7 @@ public sealed class AuthenticationRefreshTests
 
     private static FictionApiClient Client()
     {
-        var client = Substitute.For<FictionApiClient>(new HttpClient());
+        FictionApiClient client = Substitute.For<FictionApiClient>(new HttpClient());
         client.GetOwnFollowsAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new GetOwnFollowsResponse());
         client.GetDeviceFollowsAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new GetDeviceFollowsResponse());
         client.GetOwnNotificationsAsync(Arg.Any<int?>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new GetOwnNotificationsResponse());

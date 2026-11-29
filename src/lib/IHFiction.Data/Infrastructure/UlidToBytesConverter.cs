@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace IHFiction.Data.Infrastructure;
 
 internal sealed class UlidToBytesConverter(ConverterMappingHints? mappingHints) : ValueConverter<Ulid, byte[]>(
-    convertToProviderExpression: id => id.ToByteArray(),
-    convertFromProviderExpression: bytes => new Ulid(bytes),
+    convertToProviderExpression: static id => id.ToByteArray(),
+    convertFromProviderExpression: static bytes => new Ulid(bytes),
     mappingHints: DefaultHints.With(mappingHints)
     )
 {

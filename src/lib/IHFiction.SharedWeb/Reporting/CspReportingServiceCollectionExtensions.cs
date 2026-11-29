@@ -4,9 +4,13 @@ namespace IHFiction.SharedWeb.Reporting;
 
 public static class CspReportingServiceCollectionExtensions
 {
-    public static IServiceCollection AddCspReportStorage(this IServiceCollection services)
+    extension(IServiceCollection services)
     {
-        services.AddScoped<CspReportStorageService>();
-        return services;
+        public IServiceCollection AddCspReportStorage()
+        {
+            services.AddScoped<CspReportStorageService>();
+            return services;
+        }
     }
+
 }

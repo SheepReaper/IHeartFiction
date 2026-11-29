@@ -1,10 +1,12 @@
 using System.ComponentModel.DataAnnotations;
 
-using Microsoft.AspNetCore.Diagnostics;
-
 using IHFiction.FictionApi.Extensions;
 
+using Microsoft.AspNetCore.Diagnostics;
+
 namespace IHFiction.FictionApi.Infrastructure;
+
+
 internal sealed class ValidationExceptionHandler(IProblemDetailsService problemDetailsService, ILogger<ValidationExceptionHandler> logger) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
@@ -14,7 +16,11 @@ internal sealed class ValidationExceptionHandler(IProblemDetailsService problemD
     {
         const int statusCode = StatusCodes.Status400BadRequest;
 
-        if (exception is not ValidationException validationException) return false;
+        if (exception is not ValidationException validationException)
+        {
+            return false;
+        }
+
 
         logger.ValidationError(exception.Message);
 
@@ -35,7 +41,7 @@ internal sealed class ValidationExceptionHandler(IProblemDetailsService problemD
 
         // get the errors, grouped by property name, as a dictionary keyed by the property name and the value is a list of error messages
         // Do not use FluentValidation ValidationException here, as it is not a ValidationException from System.ComponentModel.DataAnnotations
-        var errors = validationException.ValidationResult.MemberNames.Select(member => (member, validationException.ValidationResult.ErrorMessage ?? string.Empty))
+        Dictionary<string, string[]> errors = validationException.ValidationResult.MemberNames.Select(member => (member, validationException.ValidationResult.ErrorMessage ?? string.Empty))
             .GroupBy(pair => pair.member, pair => pair.Item2)
             .ToDictionary(group => group.Key, group => group.ToArray());
 

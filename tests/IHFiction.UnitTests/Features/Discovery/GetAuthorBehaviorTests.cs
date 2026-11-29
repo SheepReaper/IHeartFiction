@@ -1,6 +1,7 @@
 using FluentAssertions;
 
 using IHFiction.FictionApi.Features.Discovery;
+
 namespace IHFiction.UnitTests.Features.Discovery;
 
 /// <summary>
@@ -20,13 +21,13 @@ public class GetAuthorBehaviorTests
     public void Response_WithVariousNames_HandlesCorrectly(string name)
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var updatedAt = DateTime.UtcNow;
-        var profile = new GetAuthor.GaAuthorProfile("Bio", []);
-        var works = new List<GetAuthor.AuthorWorkItem>();
+        Guid userId = Guid.NewGuid();
+        DateTime updatedAt = DateTime.UtcNow;
+        GetAuthor.GaAuthorProfile profile = new("Bio", []);
+        List<GetAuthor.AuthorWorkItem> works = [];
 
         // Act
-        var response = new GetAuthor.GetAuthorResponse(userId, name, null, updatedAt.AddDays(-1), updatedAt, null, profile, works, 0);
+        GetAuthor.GetAuthorResponse response = new(userId, name, null, updatedAt.AddDays(-1), updatedAt, null, profile, works, 0);
 
         // Assert
         response.Name.Should().Be(name);
@@ -36,14 +37,14 @@ public class GetAuthorBehaviorTests
     public void Response_WithEmptyGuid_IsValid()
     {
         // Arrange
-        var emptyGuid = Guid.Empty;
-        var name = "Author with Empty GUID";
-        var updatedAt = DateTime.UtcNow;
-        var profile = new GetAuthor.GaAuthorProfile("Bio", []);
-        var works = new List<GetAuthor.AuthorWorkItem>();
+        Guid emptyGuid = Guid.Empty;
+        string name = "Author with Empty GUID";
+        DateTime updatedAt = DateTime.UtcNow;
+        GetAuthor.GaAuthorProfile profile = new("Bio", []);
+        List<GetAuthor.AuthorWorkItem> works = [];
 
         // Act
-        var response = new GetAuthor.GetAuthorResponse(emptyGuid, name, null, updatedAt.AddDays(-1), updatedAt, null, profile, works, 0);
+        GetAuthor.GetAuthorResponse response = new(emptyGuid, name, null, updatedAt.AddDays(-1), updatedAt, null, profile, works, 0);
 
         // Assert
         response.UserId.Should().Be(emptyGuid);
@@ -53,14 +54,14 @@ public class GetAuthorBehaviorTests
     public void Response_WithFutureTimestamp_IsValid()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var name = "Future Author";
-        var futureDate = new DateTime(2100, 12, 31, 23, 59, 59, DateTimeKind.Utc);
-        var profile = new GetAuthor.GaAuthorProfile("Bio", []);
-        var works = new List<GetAuthor.AuthorWorkItem>();
+        Guid userId = Guid.NewGuid();
+        string name = "Future Author";
+        DateTime futureDate = new(2100, 12, 31, 23, 59, 59, DateTimeKind.Utc);
+        GetAuthor.GaAuthorProfile profile = new("Bio", []);
+        List<GetAuthor.AuthorWorkItem> works = [];
 
         // Act
-        var response = new GetAuthor.GetAuthorResponse(userId, name, null, futureDate.AddDays(-1), futureDate, null, profile, works, 0);
+        GetAuthor.GetAuthorResponse response = new(userId, name, null, futureDate.AddDays(-1), futureDate, null, profile, works, 0);
 
         // Assert
         response.UpdatedAt.Should().Be(futureDate);
@@ -70,14 +71,14 @@ public class GetAuthorBehaviorTests
     public void Response_WithPastTimestamp_IsValid()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var name = "Historical Author";
-        var pastDate = new DateTime(1900, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var profile = new GetAuthor.GaAuthorProfile("Bio", []);
-        var works = new List<GetAuthor.AuthorWorkItem>();
+        Guid userId = Guid.NewGuid();
+        string name = "Historical Author";
+        DateTime pastDate = new(1900, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        GetAuthor.GaAuthorProfile profile = new("Bio", []);
+        List<GetAuthor.AuthorWorkItem> works = [];
 
         // Act
-        var response = new GetAuthor.GetAuthorResponse(userId, name, null, pastDate.AddDays(-1), pastDate, null, profile, works, 0);
+        GetAuthor.GetAuthorResponse response = new(userId, name, null, pastDate.AddDays(-1), pastDate, null, profile, works, 0);
 
         // Assert
         response.UpdatedAt.Should().Be(pastDate);
@@ -87,15 +88,15 @@ public class GetAuthorBehaviorTests
     public void Response_WithDeletedAtBeforeUpdatedAt_IsValid()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var name = "Inconsistent Author";
-        var updatedAt = DateTime.UtcNow;
-        var deletedAt = updatedAt.AddDays(-1); // Deleted before last update
-        var profile = new GetAuthor.GaAuthorProfile("Bio", []);
-        var works = new List<GetAuthor.AuthorWorkItem>();
+        Guid userId = Guid.NewGuid();
+        string name = "Inconsistent Author";
+        DateTime updatedAt = DateTime.UtcNow;
+        DateTime deletedAt = updatedAt.AddDays(-1); // Deleted before last update
+        GetAuthor.GaAuthorProfile profile = new("Bio", []);
+        List<GetAuthor.AuthorWorkItem> works = [];
 
         // Act
-        var response = new GetAuthor.GetAuthorResponse(userId, name, null, updatedAt.AddDays(-1), updatedAt, deletedAt, profile, works, 0);
+        GetAuthor.GetAuthorResponse response = new(userId, name, null, updatedAt.AddDays(-1), updatedAt, deletedAt, profile, works, 0);
 
         // Assert
         response.UpdatedAt.Should().Be(updatedAt);
@@ -106,11 +107,11 @@ public class GetAuthorBehaviorTests
     public void Work_WithEmptyUlid_IsValid()
     {
         // Arrange
-        var emptyId = Ulid.Empty;
-        var title = "Work with Empty ID";
+        Ulid emptyId = Ulid.Empty;
+        string title = "Work with Empty ID";
 
         // Act
-        var work = new GetAuthor.AuthorWorkItem(emptyId, title, null);
+        GetAuthor.AuthorWorkItem work = new(emptyId, title, null);
 
         // Assert
         work.Id.Should().Be(emptyId);
@@ -121,11 +122,11 @@ public class GetAuthorBehaviorTests
     public void Work_WithMaxUlid_IsValid()
     {
         // Arrange
-        var maxId = Ulid.MaxValue;
-        var title = "Work with Max ID";
+        Ulid maxId = Ulid.MaxValue;
+        string title = "Work with Max ID";
 
         // Act
-        var work = new GetAuthor.AuthorWorkItem(maxId, title, null);
+        GetAuthor.AuthorWorkItem work = new(maxId, title, null);
 
         // Assert
         work.Id.Should().Be(maxId);
@@ -145,10 +146,10 @@ public class GetAuthorBehaviorTests
     public void Work_WithVariousTitles_HandlesCorrectly(string title)
     {
         // Arrange
-        var id = Ulid.NewUlid();
+        Ulid id = Ulid.NewUlid();
 
         // Act
-        var work = new GetAuthor.AuthorWorkItem(id, title, null);
+        GetAuthor.AuthorWorkItem work = new(id, title, null);
 
         // Assert
         work.Title.Should().Be(title);
@@ -160,9 +161,9 @@ public class GetAuthorBehaviorTests
     public void Response_ToString_ContainsRelevantInformation()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var name = "Test Author";
-        var response = new GetAuthor.GetAuthorResponse(
+        Guid userId = Guid.NewGuid();
+        string name = "Test Author";
+        GetAuthor.GetAuthorResponse response = new(
             userId,
             name,
             null,
@@ -175,7 +176,7 @@ public class GetAuthorBehaviorTests
         );
 
         // Act
-        var stringRepresentation = response.ToString();
+        string stringRepresentation = response.ToString();
 
         // Assert
         stringRepresentation.Should().NotBeNullOrEmpty();

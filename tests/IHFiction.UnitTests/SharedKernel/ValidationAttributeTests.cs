@@ -25,11 +25,11 @@ public class ValidationAttributeTests
     public void NoExcessiveWhitespaceAttribute_WithThreshold3_ValidatesCorrectly(string input, bool shouldPass)
     {
         // Arrange
-        var attribute = new NoExcessiveWhitespaceAttribute(3);
-        var context = new ValidationContext(new object()) { MemberName = "TestProperty" };
+        NoExcessiveWhitespaceAttribute attribute = new(3);
+        ValidationContext context = new(new object()) { MemberName = "TestProperty" };
 
         // Act
-        var result = attribute.GetValidationResult(input, context);
+        ValidationResult? result = attribute.GetValidationResult(input, context);
 
         // Assert
         if (shouldPass)
@@ -50,11 +50,11 @@ public class ValidationAttributeTests
     public void NoExcessiveWhitespaceAttribute_WithThreshold5_ValidatesCorrectly(string input, bool shouldPass)
     {
         // Arrange
-        var attribute = new NoExcessiveWhitespaceAttribute(5);
-        var context = new ValidationContext(new object()) { MemberName = "TestProperty" };
+        NoExcessiveWhitespaceAttribute attribute = new(5);
+        ValidationContext context = new(new object()) { MemberName = "TestProperty" };
 
         // Act
-        var result = attribute.GetValidationResult(input, context);
+        ValidationResult? result = attribute.GetValidationResult(input, context);
 
         // Assert
         if (shouldPass)
@@ -72,11 +72,11 @@ public class ValidationAttributeTests
     public void NoExcessiveWhitespaceAttribute_WithNullValue_PassesValidation()
     {
         // Arrange
-        var attribute = new NoExcessiveWhitespaceAttribute(3);
-        var context = new ValidationContext(new object()) { MemberName = "TestProperty" };
+        NoExcessiveWhitespaceAttribute attribute = new(3);
+        ValidationContext context = new(new object()) { MemberName = "TestProperty" };
 
         // Act
-        var result = attribute.GetValidationResult(null, context);
+        ValidationResult? result = attribute.GetValidationResult(null, context);
 
         // Assert
         Assert.Equal(ValidationResult.Success, result);
@@ -86,11 +86,11 @@ public class ValidationAttributeTests
     public void NoExcessiveWhitespaceAttribute_WithNonStringValue_FailsValidation()
     {
         // Arrange
-        var attribute = new NoExcessiveWhitespaceAttribute(3);
-        var context = new ValidationContext(new object()) { MemberName = "TestProperty" };
+        NoExcessiveWhitespaceAttribute attribute = new(3);
+        ValidationContext context = new(new object()) { MemberName = "TestProperty" };
 
         // Act
-        var result = attribute.GetValidationResult(123, context);
+        ValidationResult? result = attribute.GetValidationResult(123, context);
 
         // Assert
         Assert.NotEqual(ValidationResult.Success, result);
@@ -120,11 +120,11 @@ public class ValidationAttributeTests
     public void NoHarmfulContentAttribute_ValidatesCorrectly(string input, bool shouldPass)
     {
         // Arrange
-        var attribute = new NoHarmfulContentAttribute();
-        var context = new ValidationContext(new object()) { MemberName = "TestProperty" };
+        NoHarmfulContentAttribute attribute = new();
+        ValidationContext context = new(new object()) { MemberName = "TestProperty" };
 
         // Act
-        var result = attribute.GetValidationResult(input, context);
+        ValidationResult? result = attribute.GetValidationResult(input, context);
 
         // Assert
         if (shouldPass)
@@ -142,11 +142,11 @@ public class ValidationAttributeTests
     public void NoHarmfulContentAttribute_WithNullValue_PassesValidation()
     {
         // Arrange
-        var attribute = new NoHarmfulContentAttribute();
-        var context = new ValidationContext(new object()) { MemberName = "TestProperty" };
+        NoHarmfulContentAttribute attribute = new();
+        ValidationContext context = new(new object()) { MemberName = "TestProperty" };
 
         // Act
-        var result = attribute.GetValidationResult(null, context);
+        ValidationResult? result = attribute.GetValidationResult(null, context);
 
         // Assert
         Assert.Equal(ValidationResult.Success, result);
@@ -156,11 +156,11 @@ public class ValidationAttributeTests
     public void NoHarmfulContentAttribute_WithNonStringValue_FailsValidation()
     {
         // Arrange
-        var attribute = new NoHarmfulContentAttribute();
-        var context = new ValidationContext(new object()) { MemberName = "TestProperty" };
+        NoHarmfulContentAttribute attribute = new();
+        ValidationContext context = new(new object()) { MemberName = "TestProperty" };
 
         // Act
-        var result = attribute.GetValidationResult(123, context);
+        ValidationResult? result = attribute.GetValidationResult(123, context);
 
         // Assert
         Assert.NotEqual(ValidationResult.Success, result);

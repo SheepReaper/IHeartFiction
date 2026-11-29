@@ -1,49 +1,52 @@
 #pragma warning disable ASPIRECOMPUTE003 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREDOCKERFILEBUILDER001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-#pragma warning disable ASPIREPROBES001 // Type is for evaluation purposes only and is subject to change or removal in future updates. Suppress this diagnostic to proceed.
-
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
-
-using IHFiction.AppHost.Extensions;
 
 // Windows resolves "localhost" to both ::1 and 127.0.0.1, but container ports are published
 // on 127.0.0.1 only. Force IPv4-only resolution so this process's own resource health checks
 // (Redis, Keycloak, HTTP probes) don't fail by connecting to ::1 first. Must be set before any
+
+using Aspire.Hosting.Dotnet;
+
+using IHFiction.AppHost.Extensions;
+
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 // DNS resolution/connection happens in this process.
-if(OperatingSystem.IsWindows())
+if (OperatingSystem.IsWindows())
+{
     Environment.SetEnvironmentVariable("DOTNET_SYSTEM_NET_DISABLEIPV6", "1");
+}
 
-var builder = DistributedApplication.CreateBuilder(args);
 
-var postgres = builder.AddPostgres("postgres")
+IDistributedApplicationBuilder builder = DistributedApplication.CreateBuilder(args);
+
+IResourceBuilder<PostgresServerResource> postgres = builder.AddPostgres("postgres")
     .WithImageTag("18.4-trixie")
     .WithLifetime(ContainerLifetime.Persistent)
-    .WithPgWeb(options => options
+    .WithPgWeb(static options => options
         .WithHostPort(8081));
 
-var mongo = builder.AddMongoDB("mongo")
+IResourceBuilder<MongoDBServerResource> mongo = builder.AddMongoDB("mongo")
     .WithLifetime(ContainerLifetime.Persistent)
-    .WithMongoExpress(options => options
+    .WithMongoExpress(static options => options
         .WithLifetime(ContainerLifetime.Persistent));
 
-var redis = builder.AddRedis("redis")
+IResourceBuilder<RedisResource> redis = builder.AddRedis("redis")
     .WithLifetime(ContainerLifetime.Persistent);
 
-var storiesDb = mongo.AddDatabase("stories-db");
+IResourceBuilder<MongoDBDatabaseResource> storiesDb = mongo.AddDatabase("stories-db");
 
-var fictionDb = postgres.AddDatabase("fiction-db");
+IResourceBuilder<PostgresDatabaseResource> fictionDb = postgres.AddDatabase("fiction-db");
 
-var keycloak = builder.AddKeycloak("keycloak", 8080)
+IResourceBuilder<KeycloakResource> keycloak = builder.AddKeycloak("keycloak", 8080)
     .WithLifetime(ContainerLifetime.Persistent);
 
-var migrations = builder.AddDotnetProject("migrations", "../IHFiction.MigrationService/IHFiction.MigrationService.csproj")
+IResourceBuilder<DotnetProjectResource> migrations = builder.AddDotnetProject("migrations", "../IHFiction.MigrationService/IHFiction.MigrationService.csproj")
     .WithReference(fictionDb)
     .WithReference(storiesDb)
     .WaitFor(postgres)
     .WaitFor(storiesDb);
 
-var fictionApi = builder.AddDotnetProject("fiction", "../../IHFiction.FictionApi/IHFiction.FictionApi.csproj")
+IResourceBuilder<DotnetProjectResource> fictionApi = builder.AddDotnetProject("fiction", "../../IHFiction.FictionApi/IHFiction.FictionApi.csproj")
     .WithDockerfileBaseImage(runtimeImage: "mcr.microsoft.com/dotnet/aspnet:11.0-alpine")
     .WithReference(keycloak)
     .WithReference(fictionDb)
@@ -56,7 +59,7 @@ var fictionApi = builder.AddDotnetProject("fiction", "../../IHFiction.FictionApi
     .WithHttpProbe(ProbeType.Readiness, "/health", endpointName: "http")
     .WithReplicas(builder.Configuration.GetValue("Containers:Api:ReplicaCount", 1));
 
-var webClient = builder.AddDotnetProject("web", "../../IHFiction.WebClient/IHFiction.WebClient.csproj")
+IResourceBuilder<DotnetProjectResource> webClient = builder.AddDotnetProject("web", "../../IHFiction.WebClient/IHFiction.WebClient.csproj")
     .WithDockerfileBaseImage(runtimeImage: "mcr.microsoft.com/dotnet/aspnet:11.0-alpine")
     .WithHttpProbe(ProbeType.Liveness, "/alive", endpointName: "http")
     .WithHttpProbe(ProbeType.Readiness, "/health", endpointName: "http")
@@ -68,10 +71,10 @@ var webClient = builder.AddDotnetProject("web", "../../IHFiction.WebClient/IHFic
 if (!builder.Environment.IsProduction())
 {
     // Production consumes pre-provisioned Swarm secret files. Keep local keys out of its parameter graph.
-    var vapid = new VapidKeysDefaultProvider();
-    var agentSigningKey = builder.AddParameter("AgentAuthSigningKeyPem", AgentSigningKeyDefaultProvider.Default, secret: true, persist: true);
-    var vapidPrivKey = builder.AddParameter("VapidPrivKey", vapid.DefaultPrivKey, secret: true, persist: true);
-    var vapidPubKey = builder.AddParameter("VapidPubKey", vapid.DefaultPubKey, secret: true, persist: true);
+    VapidKeysDefaultProvider vapid = new();
+    IResourceBuilder<ParameterResource> agentSigningKey = builder.AddParameter("AgentAuthSigningKeyPem", AgentSigningKeyDefaultProvider.Default, secret: true, persist: true);
+    IResourceBuilder<ParameterResource> vapidPrivKey = builder.AddParameter("VapidPrivKey", vapid.DefaultPrivKey, secret: true, persist: true);
+    IResourceBuilder<ParameterResource> vapidPubKey = builder.AddParameter("VapidPubKey", vapid.DefaultPubKey, secret: true, persist: true);
 
     fictionApi
         .WithEnvironment("WebPush__PrivateKey", vapidPrivKey)
@@ -82,8 +85,8 @@ if (!builder.Environment.IsProduction())
 
 if (builder.Environment.IsDevelopment())
 {
-    var keycloakClientSecret = builder.AddParameter("ApiOidcClientSecret", secret: true);
-    var keycloakAdminClientSecret = builder.AddParameter("ApiKeycloakAdminClientSecret", secret: true);
+    IResourceBuilder<ParameterResource> keycloakClientSecret = builder.AddParameter("ApiOidcClientSecret", secret: true);
+    IResourceBuilder<ParameterResource> keycloakAdminClientSecret = builder.AddParameter("ApiKeycloakAdminClientSecret", secret: true);
 
     postgres.WithDataVolume("pg18-final-20260804-115347-postgres-data");
 
@@ -113,13 +116,13 @@ if (!builder.Environment.IsDevelopment())
 
 if (builder.Environment.IsProduction())
 {
-    var registryUri = builder.AddParameter("RegistryUri");
-    var repository = builder.AddParameter("Repository");
+    IResourceBuilder<ParameterResource> registryUri = builder.AddParameter("RegistryUri");
+    IResourceBuilder<ParameterResource> repository = builder.AddParameter("Repository");
 
-    var registry = builder.AddContainerRegistry("registry", registryUri, repository);
-    var cfTunnel = builder.AddCloudflareTunnel("ihfiction-tunnel");
+    IResourceBuilder<ContainerRegistryResource> registry = builder.AddContainerRegistry("registry", registryUri, repository);
+    IResourceBuilder<CloudflareTunnelResource> cfTunnel = builder.AddCloudflareTunnel("ihfiction-tunnel");
 
-    cfTunnel.PublishAsDockerComposeService((resource, service) => service.Name = resource.Name);
+    cfTunnel.PublishAsDockerComposeService(static (resource, service) => service.Name = resource.Name);
 
     builder.ConfigureSwarmCompose();
 

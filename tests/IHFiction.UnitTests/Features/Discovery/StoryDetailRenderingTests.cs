@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Infrastructure;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -27,14 +28,15 @@ public sealed class StoryDetailRenderingTests
     [InlineData("MultiBook")]
     public async Task RenderAsync_ExposesMobileReadingActionAndWarningSummaryBeforeDenseMetadata(string workStructure)
     {
-        var storyId = Ulid.NewUlid();
-        var chapter1Id = Ulid.NewUlid();
-        var chapter2Id = Ulid.NewUlid();
-        var book1Id = Ulid.NewUlid();
-        var expectedTargetId = workStructure == "SingleBody" ? storyId : chapter1Id;
-        var expectedLabel = workStructure == "SingleBody" ? "Read Story" : "Start Reading";
+        Ulid storyId = Ulid.NewUlid();
+        Ulid chapter1Id = Ulid.NewUlid();
+        Ulid chapter2Id = Ulid.NewUlid();
+        Ulid book1Id = Ulid.NewUlid();
+        Ulid expectedTargetId = workStructure == "SingleBody" ? storyId : chapter1Id;
+        string expectedLabel = workStructure == "SingleBody" ? "Read Story" : "Start Reading";
 
-        var meta = new LinkedOfGetPublishedWorkMetaResponse
+        LinkedOfGetPublishedWorkMetaResponse meta = new()
+
         {
             Id = storyId,
             StoryId = storyId,
@@ -69,9 +71,9 @@ public sealed class StoryDetailRenderingTests
             Links = []
         };
 
-        using var handler = new StoryDetailHttpHandler(storyId, chapter1Id, chapter2Id, book1Id, workStructure);
-        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://example.test") };
-        var builder = WebApplication.CreateBuilder();
+        using StoryDetailHttpHandler handler = new(storyId, chapter1Id, chapter2Id, book1Id, workStructure);
+        using HttpClient httpClient = new(handler) { BaseAddress = new Uri("https://example.test") };
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Services.AddRazorComponents();
         builder.Services.AddSingleton<IComponentActivator>(new StoryDetailComponentActivator());
         builder.Services.AddSingleton<NavigationManager>(new TestNavigation(storyId));
@@ -81,10 +83,10 @@ public sealed class StoryDetailRenderingTests
         builder.Services.AddSingleton<IPublishedWorkReader>(new FakeWorkReader(meta));
         builder.Services.AddSingleton(new ReaderProgressService(new BrowserProtectedStorageService(null!)));
 
-        await using var provider = builder.Services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        await using ServiceProvider provider = builder.Services.BuildServiceProvider();
+        await using HtmlRenderer renderer = new(provider, provider.GetRequiredService<ILoggerFactory>());
 
-        var stateStore = new CapturingStateStore(new Dictionary<string, byte[]>
+        CapturingStateStore stateStore = new(new Dictionary<string, byte[]>
         {
             [$"StoryReadingLink:Meta:{storyId}"] = JsonSerializer.SerializeToUtf8Bytes(meta),
             [$"StoryReadingLink:Meta:{storyId}:Compact"] = JsonSerializer.SerializeToUtf8Bytes(meta)
@@ -92,20 +94,20 @@ public sealed class StoryDetailRenderingTests
         await provider.GetRequiredService<ComponentStatePersistenceManager>()
             .RestoreStateAsync(stateStore);
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<StoryDetail>(ParameterView.FromDictionary(
+            HtmlRootComponent component = await renderer.RenderComponentAsync<StoryDetail>(ParameterView.FromDictionary(
                 new Dictionary<string, object?> { [nameof(StoryDetail.StoryId)] = storyId.ToString() }));
             return component.ToHtmlString();
         });
 
         // 1. Mobile reading action region appears after title/author and BEFORE synopsis, full warnings, and primary tags
-        var titleIndex = html.IndexOf("<h1 class=\"title is-2\">Magic Knows No Boundaries</h1>", StringComparison.Ordinal);
-        var mobileRegionIndex = html.IndexOf("class=\"box is-hidden-tablet mb-4\" role=\"region\" aria-label=\"Reading actions\"", StringComparison.Ordinal);
-        var synopsisIndex = html.IndexOf("A long synopsis before dense tag blocks.", StringComparison.Ordinal);
-        var fullWarningsIndex = html.IndexOf("id=\"story-content-warnings\"", StringComparison.Ordinal);
-        var primaryTagsIndex = html.IndexOf(">Primary Tags</h2>", StringComparison.Ordinal);
-        var desktopSidebarActionIndex = html.IndexOf("class=\"field is-hidden-mobile\"", StringComparison.Ordinal);
+        int titleIndex = html.IndexOf("<h1 class=\"title is-2\">Magic Knows No Boundaries</h1>", StringComparison.Ordinal);
+        int mobileRegionIndex = html.IndexOf("class=\"box is-hidden-tablet mb-4\" role=\"region\" aria-label=\"Reading actions\"", StringComparison.Ordinal);
+        int synopsisIndex = html.IndexOf("A long synopsis before dense tag blocks.", StringComparison.Ordinal);
+        int fullWarningsIndex = html.IndexOf("id=\"story-content-warnings\"", StringComparison.Ordinal);
+        int primaryTagsIndex = html.IndexOf(">Primary Tags</h2>", StringComparison.Ordinal);
+        int desktopSidebarActionIndex = html.IndexOf("class=\"field is-hidden-mobile\"", StringComparison.Ordinal);
 
         Assert.True(titleIndex >= 0, "Title heading should be present.");
         Assert.True(mobileRegionIndex > titleIndex, "Mobile reading action region should appear after the title.");
@@ -115,7 +117,7 @@ public sealed class StoryDetailRenderingTests
         Assert.True(desktopSidebarActionIndex > primaryTagsIndex, "Desktop sidebar reading action should remain in the sidebar column.");
 
         // 2. Concise warning summary and jump link to #story-content-warnings appear inside the mobile region before prose
-        var mobileRegionSlice = html[mobileRegionIndex..synopsisIndex];
+        string mobileRegionSlice = html[mobileRegionIndex..synopsisIndex];
         Assert.Contains($"href=\"/read/{expectedTargetId}\"", mobileRegionSlice, StringComparison.Ordinal);
         Assert.Contains(expectedLabel, mobileRegionSlice, StringComparison.Ordinal);
         Assert.Contains("Content Warnings (4):", mobileRegionSlice, StringComparison.Ordinal);
@@ -124,7 +126,7 @@ public sealed class StoryDetailRenderingTests
         Assert.Contains("Review all content warnings", mobileRegionSlice, StringComparison.Ordinal);
 
         // 3. Desktop sidebar also exposes the same authoritative target and warning summary
-        var desktopSlice = html[desktopSidebarActionIndex..];
+        string desktopSlice = html[desktopSidebarActionIndex..];
         Assert.Contains($"href=\"/read/{expectedTargetId}\"", desktopSlice, StringComparison.Ordinal);
         Assert.Contains(expectedLabel, desktopSlice, StringComparison.Ordinal);
     }
@@ -138,7 +140,7 @@ public sealed class StoryDetailRenderingTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            string path = request.RequestUri?.AbsolutePath ?? string.Empty;
             if (path.EndsWith($"/stories/{storyId}/chapters", StringComparison.OrdinalIgnoreCase))
             {
                 return Task.FromResult(JsonResponse(new
@@ -235,10 +237,14 @@ public sealed class StoryDetailRenderingTests
             }));
         }
 
-        private static HttpResponseMessage JsonResponse(object payload) => new(HttpStatusCode.OK)
+        private static HttpResponseMessage JsonResponse(object payload)
         {
-            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
-        };
+            return new(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+            };
+        }
+
     }
 
     private sealed class FakeWorkReader(LinkedOfGetPublishedWorkMetaResponse meta) : IPublishedWorkReader
@@ -246,49 +252,72 @@ public sealed class StoryDetailRenderingTests
         public ValueTask<Result<LinkedOfGetPublishedWorkMetaResponse>> GetPublishedWorkMetaAsync(
             Ulid id,
             string? fields = null,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(Result.Success(meta));
+            CancellationToken cancellationToken = default)
+        {
+            return ValueTask.FromResult(Result.Success(meta));
+        }
+
 
         public ValueTask<Result<LinkedOfGetPublishedWorkContentResponse>> GetPublishedWorkContentAsync(
             Ulid id,
             string? fields = null,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default)
+        {
             throw new InvalidOperationException("Story detail must not fetch work body content.");
+        }
+
     }
 
     private sealed class TestNavigation : NavigationManager
     {
-        public TestNavigation(Ulid storyId) =>
+        public TestNavigation(Ulid storyId)
+        {
             Initialize("https://example.test/", $"https://example.test/stories/{storyId}");
+        }
+
     }
 
     private sealed class StoryDetailComponentActivator : IComponentActivator
     {
         public IComponent CreateInstance(Type componentType)
         {
-            if (componentType == typeof(SocialPreviewMetadata)
+            return componentType == typeof(SocialPreviewMetadata)
                 || componentType == typeof(StructuredDataMetadata)
                 || componentType == typeof(IHFiction.SharedWeb.Features.Following.StoryFollowButton)
-                || componentType == typeof(DisqusThread))
-            {
-                return new NoOpComponent();
-            }
-
-            return (IComponent)Activator.CreateInstance(componentType)!;
+                || componentType == typeof(DisqusThread)
+                ? new NoOpComponent()
+                : (IComponent)Activator.CreateInstance(componentType)!;
         }
     }
 
     private sealed class NoOpComponent : IComponent
     {
         public void Attach(RenderHandle renderHandle) { }
-        public Task SetParametersAsync(ParameterView parameters) => Task.CompletedTask;
+        public Task SetParametersAsync(ParameterView parameters)
+        {
+            return Task.CompletedTask;
+        }
+
     }
 
     private sealed class CapturingStateStore(IDictionary<string, byte[]> state) : IPersistentComponentStateStore
     {
-        public Task<IDictionary<string, byte[]>> GetPersistedStateAsync() =>
-            Task.FromResult(state);
-        public Task PersistStateAsync(IReadOnlyDictionary<string, byte[]> state) => Task.CompletedTask;
-        public bool SupportsRenderMode(IComponentRenderMode renderMode) => true;
+        public Task<IDictionary<string, byte[]>> GetPersistedStateAsync()
+        {
+            return Task.FromResult(state);
+        }
+
+
+        public Task PersistStateAsync(IReadOnlyDictionary<string, byte[]> state)
+        {
+            return Task.CompletedTask;
+        }
+
+
+        public bool SupportsRenderMode(IComponentRenderMode renderMode)
+        {
+            return true;
+        }
+
     }
 }

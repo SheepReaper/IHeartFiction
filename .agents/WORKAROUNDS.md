@@ -2,6 +2,16 @@
 
 This file records intentional temporary workarounds and unusual build plumbing. Check it before removing code that looks like a local band aid.
 
+## C# Dev Kit cache restores excluded framework generators
+
+- **Symptom:** Full-solution editor analysis reports `CS0121`/`CS0757` on source-generated logging methods and `CS9137` in generated route/configuration interceptors, while the normal build succeeds.
+- **Confirmed cause:** C# Dev Kit's version-2 `.lscache` expands framework packs into all their analyzers, including generators removed by MSBuild. `Microsoft.Extensions.Telemetry.Abstractions` replaces the framework logging generator with `Microsoft.Gen.Logging`; the cache restores the framework generator alongside it. It can also restore SDK generators that were not enabled for that project. The design-time `Compile` analyzer list is correct before this cache round-trip.
+- **Upstream tracking:** [vscode-dotnettools#3658](https://github.com/microsoft/vscode-dotnettools/issues/3658), with the proposed cache-format fix in [roslyn#86244](https://github.com/dotnet/roslyn/pull/86244).
+- **Handling:** Retain the extension declarations, source-generated logging, and SDK generator configuration. Application warning suppressions or edits to generated files do not repair the editor's analyzer selection. The upstream dummy-analyzer workaround is not installed in this repository.
+- **Workspace workaround:** `.vscode/settings.json` opts into `dotnet.preferCSharpExtension` to use the standalone C# project loader, with compiler and analyzer scopes still set to `fullSolution`. Move existing untracked `*.csproj.lscache` files out of the workspace so that the standalone loader does not reuse the faulty Dev Kit caches, then run `.NET: Restart Language Server`. Applying the mode preference initially requires a window reload; the user performs that reload to avoid interrupting the active agent session. Standalone mode temporarily omits C# Dev Kit's Solution Explorer/test UI. Revert this preference when the corrected Dev Kit cache implementation is available.
+- **Resolution criteria:** Use a C# Dev Kit/C# extension combination containing the corrected cache writer and reader, regenerate the old cache, and verify full-solution editor diagnostics against a normal build. Avoid reloading the active VS Code window during an agent session.
+- **Verification:** `dotnet build`; compare design-time compiler inputs using `dotnet msbuild src/IHFiction.FictionApi/IHFiction.FictionApi.csproj -t:Compile -p:DesignTimeBuild=true -p:SkipCompilerExecution=true -p:ProvideCommandLineArgs=true -getItem:CscCommandLineArgs`. A normal API compilation should select the replacement logging generator only.
+
 ## Bounded temporary dashboard telemetry storage
 
 - **Location:** `infra/docker-compose.deploy.yaml`, `internal-dashboard`.

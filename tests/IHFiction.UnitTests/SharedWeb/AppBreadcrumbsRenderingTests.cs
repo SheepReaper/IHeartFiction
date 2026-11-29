@@ -4,6 +4,7 @@ using IHFiction.SharedWeb.Components;
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -14,17 +15,17 @@ public sealed class AppBreadcrumbsRenderingTests
     [Fact]
     public async Task RenderAsync_WithEmptyItems_RendersEmptyString()
     {
-        var services = new ServiceCollection()
+        ServiceProvider services = new ServiceCollection()
             .AddLogging()
             .BuildServiceProvider();
 
-        await using var renderer = new HtmlRenderer(
+        await using HtmlRenderer renderer = new(
             services,
             services.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<AppBreadcrumbs>(
+            HtmlRootComponent component = await renderer.RenderComponentAsync<AppBreadcrumbs>(
                 ParameterView.FromDictionary(new Dictionary<string, object?>
                 {
                     [nameof(AppBreadcrumbs.Items)] = Array.Empty<BreadcrumbItem>()
@@ -38,24 +39,24 @@ public sealed class AppBreadcrumbsRenderingTests
     [Fact]
     public async Task RenderAsync_WithItems_RendersAccessibleBulmaBreadcrumbStructure()
     {
-        var services = new ServiceCollection()
+        ServiceProvider services = new ServiceCollection()
             .AddLogging()
             .BuildServiceProvider();
 
-        await using var renderer = new HtmlRenderer(
+        await using HtmlRenderer renderer = new(
             services,
             services.GetRequiredService<ILoggerFactory>());
 
-        var items = new BreadcrumbItem[]
-        {
+        BreadcrumbItem[] items =
+        [
             new("Home", "/"),
             new("Stories", "/stories"),
             new("A Great Tale", null, IsActive: true)
-        };
+        ];
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<AppBreadcrumbs>(
+            HtmlRootComponent component = await renderer.RenderComponentAsync<AppBreadcrumbs>(
                 ParameterView.FromDictionary(new Dictionary<string, object?>
                 {
                     [nameof(AppBreadcrumbs.Items)] = items

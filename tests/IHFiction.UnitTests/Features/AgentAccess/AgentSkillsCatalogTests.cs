@@ -16,18 +16,18 @@ public sealed class AgentSkillsCatalogTests
     [Fact]
     public void AgentSkillsDiscoveryDocument_Serializes_ConformingToSchema020()
     {
-        var doc = AgentSkillsCatalog.CreateDiscoveryDocument();
-        var json = JsonSerializer.Serialize(doc);
-        using var parsed = JsonDocument.Parse(json);
-        var root = parsed.RootElement;
+        AgentSkillsDiscoveryDocument doc = AgentSkillsCatalog.CreateDiscoveryDocument();
+        string json = JsonSerializer.Serialize(doc);
+        using JsonDocument parsed = JsonDocument.Parse(json);
+        JsonElement root = parsed.RootElement;
 
         root.GetProperty("$schema").GetString()
             .Should().Be("https://schemas.agentskills.io/discovery/0.2.0/schema.json");
 
-        var skills = root.GetProperty("skills");
+        JsonElement skills = root.GetProperty("skills");
         skills.GetArrayLength().Should().Be(1);
 
-        var first = skills[0];
+        JsonElement first = skills[0];
         first.GetProperty("name").GetString().Should().Be("read-iheartfiction-content");
         first.GetProperty("type").GetString().Should().Be("skill-md");
         first.GetProperty("description").GetString().Should().NotBeNullOrWhiteSpace();
@@ -38,15 +38,15 @@ public sealed class AgentSkillsCatalogTests
     [Fact]
     public void AgentSkillsDiscoveryDocument_WithCustomBaseUrl_GeneratesAbsoluteUrl()
     {
-        var doc = AgentSkillsCatalog.CreateDiscoveryDocument("https://iheartfiction.net");
+        AgentSkillsDiscoveryDocument doc = AgentSkillsCatalog.CreateDiscoveryDocument("https://iheartfiction.net");
         doc.Skills[0].Url.Should().Be("https://iheartfiction.net/.well-known/agent-skills/read-iheartfiction-content/SKILL.md");
     }
 
     [Fact]
     public void ReadContentSkillDigest_Matches_RecomputedSha256OfServedMarkdownBytes()
     {
-        var markdownBytes = Encoding.UTF8.GetBytes(AgentSkillsCatalog.ReadContentSkillMarkdown);
-        var expectedHash = $"sha256:{Convert.ToHexStringLower(SHA256.HashData(markdownBytes))}";
+        byte[] markdownBytes = Encoding.UTF8.GetBytes(AgentSkillsCatalog.ReadContentSkillMarkdown);
+        string expectedHash = $"sha256:{Convert.ToHexStringLower(SHA256.HashData(markdownBytes))}";
 
         AgentSkillsCatalog.ReadContentSkillDigest.Should().Be(expectedHash);
         AgentSkillsCatalog.ReadContentSkillDigest.Should().MatchRegex(@"^sha256:[0-9a-f]{64}$");
@@ -55,7 +55,7 @@ public sealed class AgentSkillsCatalogTests
     [Fact]
     public void ReadContentSkillName_ConformsToAgentSkillsNamingSpecification()
     {
-        var name = AgentSkillsCatalog.ReadContentSkillName;
+        string name = AgentSkillsCatalog.ReadContentSkillName;
 
         name.Length.Should().BeInRange(1, 64);
         SkillNameRegex.IsMatch(name).Should().BeTrue("skill name must only contain lowercase alphanumeric and non-consecutive hyphens without leading/trailing hyphens");
@@ -64,7 +64,7 @@ public sealed class AgentSkillsCatalogTests
     [Fact]
     public void ReadContentSkillMarkdown_ContainsFrontmatterAndVerifiedReadingSections()
     {
-        var markdown = AgentSkillsCatalog.ReadContentSkillMarkdown;
+        string markdown = AgentSkillsCatalog.ReadContentSkillMarkdown;
 
         markdown.Should().StartWith("---\n");
         markdown.Should().Contain($"name: {AgentSkillsCatalog.ReadContentSkillName}");
@@ -133,13 +133,13 @@ public sealed class AgentSkillsCatalogTests
     [Fact]
     public void RepositorySkillFile_Matches_AgentSkillsCatalogReadContentSkillMarkdown()
     {
-        var repoRoot = FindRepositoryRoot();
-        var skillPath = Path.Combine(repoRoot, ".agents", "skills", "read-iheartfiction-content", "SKILL.md");
+        string repoRoot = FindRepositoryRoot();
+        string skillPath = Path.Combine(repoRoot, ".agents", "skills", "read-iheartfiction-content", "SKILL.md");
 
         File.Exists(skillPath).Should().BeTrue($"expected repository skill file at {skillPath}");
 
-        var fileMarkdown = File.ReadAllText(skillPath, Encoding.UTF8).ReplaceLineEndings("\n").TrimEnd('\n');
-        var catalogMarkdown = AgentSkillsCatalog.ReadContentSkillMarkdown.ReplaceLineEndings("\n").TrimEnd('\n');
+        string fileMarkdown = File.ReadAllText(skillPath, Encoding.UTF8).ReplaceLineEndings("\n").TrimEnd('\n');
+        string catalogMarkdown = AgentSkillsCatalog.ReadContentSkillMarkdown.ReplaceLineEndings("\n").TrimEnd('\n');
 
         fileMarkdown.Should().Be(catalogMarkdown);
     }
@@ -147,26 +147,26 @@ public sealed class AgentSkillsCatalogTests
     [Fact]
     public void OpenApiSpecification_DocumentsAnonymousReadingQuickStart_AndPlacesAnonymousGetPathsFirst()
     {
-        var repoRoot = FindRepositoryRoot();
-        var openApiPath = Path.Combine(repoRoot, "src", "IHFiction.FictionApi", "openapi.json");
+        string repoRoot = FindRepositoryRoot();
+        string openApiPath = Path.Combine(repoRoot, "src", "IHFiction.FictionApi", "openapi.json");
 
         File.Exists(openApiPath).Should().BeTrue($"expected generated OpenAPI document at {openApiPath}");
 
-        using var doc = JsonDocument.Parse(File.ReadAllText(openApiPath, Encoding.UTF8));
-        var root = doc.RootElement;
+        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(openApiPath, Encoding.UTF8));
+        JsonElement root = doc.RootElement;
 
-        var description = root.GetProperty("info").GetProperty("description").GetString();
+        string? description = root.GetProperty("info").GetProperty("description").GetString();
         description.Should().Contain("Anonymous Public Reading (No Authentication Required)");
         description.Should().Contain("GET /stories?Page=1&PageSize=10");
         description.Should().Contain("GET /chapters/{id}/content");
 
-        var paths = root.GetProperty("paths");
-        var pathKeys = paths.EnumerateObject().Select(p => p.Name).ToList();
-        var storiesIndex = pathKeys.IndexOf("/stories");
-        var storiesByIdIndex = pathKeys.IndexOf("/stories/{id}");
-        var storiesChaptersIndex = pathKeys.IndexOf("/stories/{id}/chapters");
-        var storiesBooksIndex = pathKeys.IndexOf("/stories/{id}/books");
-        var ownStoriesIndex = pathKeys.IndexOf("/me/stories");
+        JsonElement paths = root.GetProperty("paths");
+        List<string> pathKeys = [.. paths.EnumerateObject().Select(static p => p.Name)];
+        int storiesIndex = pathKeys.IndexOf("/stories");
+        int storiesByIdIndex = pathKeys.IndexOf("/stories/{id}");
+        int storiesChaptersIndex = pathKeys.IndexOf("/stories/{id}/chapters");
+        int storiesBooksIndex = pathKeys.IndexOf("/stories/{id}/books");
+        int ownStoriesIndex = pathKeys.IndexOf("/me/stories");
 
         storiesIndex.Should().BeGreaterThanOrEqualTo(0);
         storiesIndex.Should().BeLessThan(storiesByIdIndex);
@@ -174,13 +174,13 @@ public sealed class AgentSkillsCatalogTests
         storiesChaptersIndex.Should().BeLessThan(storiesBooksIndex);
         storiesChaptersIndex.Should().BeLessThan(ownStoriesIndex);
 
-        var storiesMethods = paths.GetProperty("/stories").EnumerateObject().Select(m => m.Name).ToList();
+        List<string> storiesMethods = [.. paths.GetProperty("/stories").EnumerateObject().Select(static m => m.Name)];
         storiesMethods[0].Should().Be("get");
     }
 
     private static string FindRepositoryRoot()
     {
-        var current = new DirectoryInfo(AppContext.BaseDirectory);
+        DirectoryInfo? current = new(AppContext.BaseDirectory);
         while (current is not null)
         {
             if (File.Exists(Path.Combine(current.FullName, "IHFiction.slnx")))

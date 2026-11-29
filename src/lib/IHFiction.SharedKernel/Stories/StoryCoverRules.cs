@@ -19,9 +19,12 @@ public static class StoryCoverRules
 
     public static string AcceptAttribute => string.Join(",", AllowedFileExtensions);
 
-    public static bool IsAllowedContentType(string? contentType) =>
-        !string.IsNullOrWhiteSpace(contentType)
+    public static bool IsAllowedContentType(string? contentType)
+    {
+        return !string.IsNullOrWhiteSpace(contentType)
         && AllowedContentTypes.Contains(contentType, StringComparer.OrdinalIgnoreCase);
+    }
+
 
     public static bool IsAllowedFileExtension(string? fileName)
     {
@@ -30,7 +33,7 @@ public static class StoryCoverRules
             return false;
         }
 
-        var extension = Path.GetExtension(fileName);
+        string extension = Path.GetExtension(fileName);
         return AllowedFileExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
     }
 }

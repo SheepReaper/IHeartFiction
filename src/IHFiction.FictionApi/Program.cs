@@ -1,22 +1,30 @@
+using IHFiction.Data.Contexts;
+using IHFiction.FictionApi.Extensions;
+using IHFiction.ServiceDefaults;
+
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
-using IHFiction.Data.Contexts;
-using IHFiction.FictionApi.Extensions;
-
 [assembly: DbContext(typeof(FictionDbContext))]
 
-static bool IsBuildEnvironment() => Environment.CommandLine.Contains("GetDocument.Insider", StringComparison.OrdinalIgnoreCase);
+static bool IsBuildEnvironment()
+{
+    return Environment.CommandLine.Contains("GetDocument.Insider", StringComparison.OrdinalIgnoreCase);
+}
 
-var builder = WebApplication.CreateSlimBuilder(args);
+
+WebApplicationBuilder builder = WebApplication.CreateSlimBuilder(args);
 
 // Slim builder disables https support, add it back in development
 if (builder.Environment.IsDevelopment())
+{
     builder.WebHost.UseKestrelHttpsConfiguration();
+}
+
 
 TimeProvider dateTime = TimeProvider.System;
-var isBuildEnv = IsBuildEnvironment();
+bool isBuildEnv = IsBuildEnvironment();
 
 // Add Aspire service defaults (must be first)
 builder.AddServiceDefaults();
@@ -30,9 +38,9 @@ builder.AddSecurityServices(isBuildEnv);
 builder.Services.AddOpenApiWithAuth(OpenIdConnectDefaults.AuthenticationScheme);
 builder.AddApplicationServices();
 
-var app = builder.Build();
+WebApplication app = builder.Build();
 
 // Configure the HTTP request pipeline
-app.UseFictionApiPipeline(builder.Configuration);
+app.UseFictionApiPipeline();
 
 await app.RunAsync();

@@ -6,6 +6,7 @@ using System.Text.Json;
 using FluentAssertions;
 
 using IHFiction.SharedWeb;
+using IHFiction.SharedWeb.Configuration;
 using IHFiction.SharedWeb.Features.Discovery;
 using IHFiction.SharedWeb.Services;
 
@@ -13,10 +14,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using IHFiction.SharedWeb.Configuration;
 
 namespace IHFiction.UnitTests.SharedWeb;
 
@@ -25,8 +26,8 @@ public sealed class HomeRenderingTests
     [Fact]
     public async Task Home_RendersHeroAndNavigationCallsToAction()
     {
-        var builder = WebApplication.CreateBuilder();
-        var services = builder.Services;
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
+        IServiceCollection services = builder.Services;
         services.AddLogging();
         services.AddAuthorizationCore();
         services.AddCascadingAuthenticationState();
@@ -35,7 +36,7 @@ public sealed class HomeRenderingTests
         services.AddSingleton<NavigationManager, TestNavigation>();
         services.AddSingleton(new MetadataUrlService(Options.Create(new SiteUrlOptions { BaseUrl = new Uri("https://example.test/") })));
 
-        var storyJson = JsonSerializer.Serialize(new
+        string storyJson = JsonSerializer.Serialize(new
         {
             data = new[]
             {
@@ -64,7 +65,7 @@ public sealed class HomeRenderingTests
             links = Array.Empty<object>()
         });
 
-        var tagJson = JsonSerializer.Serialize(new
+        string tagJson = JsonSerializer.Serialize(new
         {
             data = new[]
             {
@@ -84,37 +85,33 @@ public sealed class HomeRenderingTests
             links = Array.Empty<object>()
         });
 
-        var handler = new StubHandler((req, ct) =>
+        StubHandler handler = new((req, ct) =>
         {
-            var path = req.RequestUri?.AbsolutePath ?? string.Empty;
-            if (path.Contains("/stories/published") || path.Contains("/stories"))
-            {
-                return new HttpResponseMessage(HttpStatusCode.OK)
+            string path = req.RequestUri?.AbsolutePath ?? string.Empty;
+            return path.Contains("/stories/published") || path.Contains("/stories")
+                ? new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(storyJson, Encoding.UTF8, "application/json")
-                };
-            }
-            if (path.Contains("/tags"))
-            {
-                return new HttpResponseMessage(HttpStatusCode.OK)
+                }
+                : path.Contains("/tags")
+                ? new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(tagJson, Encoding.UTF8, "application/json")
-                };
-            }
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
+                }
+                : new HttpResponseMessage(HttpStatusCode.NotFound);
         });
 
-        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.example.test") };
-        var apiClient = new FictionApiClient(httpClient);
+        HttpClient httpClient = new(handler) { BaseAddress = new Uri("https://api.example.test") };
+        FictionApiClient apiClient = new(httpClient);
         services.AddSingleton(new StoryDiscoveryService(apiClient));
         services.AddSingleton(new TagService(apiClient));
 
-        await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        await using HtmlRenderer renderer = new(provider, provider.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<Home>(ParameterView.Empty);
+            HtmlRootComponent component = await renderer.RenderComponentAsync<Home>(ParameterView.Empty);
             return component.ToHtmlString();
         });
 
@@ -139,18 +136,28 @@ public sealed class HomeRenderingTests
 
     private sealed class TestAuthStateProvider : AuthenticationStateProvider
     {
-        public override Task<AuthenticationState> GetAuthenticationStateAsync() =>
-            Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity())));
+        public override Task<AuthenticationState> GetAuthenticationStateAsync()
+        {
+            return Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity())));
+        }
+
     }
 
     private sealed class TestNavigation : NavigationManager
     {
-        public TestNavigation() => Initialize("https://example.test/", "https://example.test/");
+        public TestNavigation()
+        {
+            Initialize("https://example.test/", "https://example.test/");
+        }
+
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> handler) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(handler(request, cancellationToken));
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(handler(request, cancellationToken));
+        }
+
     }
 }

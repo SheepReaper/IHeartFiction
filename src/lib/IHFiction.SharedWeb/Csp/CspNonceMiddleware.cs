@@ -11,7 +11,7 @@ public sealed class CspNonceMiddleware(RequestDelegate next)
         ArgumentNullException.ThrowIfNull(context);
 
         // Allocation-optimized 32-character Hex string (16 bytes entropy)
-        var nonce = RandomNumberGenerator.GetHexString(32);
+        string nonce = RandomNumberGenerator.GetHexString(32);
 
         context.Items[CspConstants.HttpContextItemKey] = nonce;
 

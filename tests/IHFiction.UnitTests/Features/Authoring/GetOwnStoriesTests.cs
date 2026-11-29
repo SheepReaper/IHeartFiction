@@ -13,13 +13,13 @@ public class GetOwnStoriesTests
     public void AuthorStoryItem_CanBeCreated()
     {
         // Arrange
-        var id = Ulid.NewUlid();
-        var now = DateTime.UtcNow;
-        var collaboratorNames = new[] { "Collaborator One", "Collaborator Two" };
-        var tags = new[] { "fantasy", "adventure" };
+        Ulid id = Ulid.NewUlid();
+        DateTime now = DateTime.UtcNow;
+        string[] collaboratorNames = ["Collaborator One", "Collaborator Two"];
+        string[] tags = ["fantasy", "adventure"];
 
         // Act
-        var item = new GetOwnStories.AuthorStoryItem(
+        GetOwnStories.AuthorStoryItem item = new(
             id,
             "Test Story",
             "Test Description",
@@ -55,13 +55,13 @@ public class GetOwnStoriesTests
     public void AuthorStoryItem_WithCollaborativeStory_ShowsCorrectOwnership()
     {
         // Arrange
-        var id = Ulid.NewUlid();
-        var now = DateTime.UtcNow;
-        var collaboratorNames = new[] { "Story Owner" };
-        var tags = new[] { "collaborative" };
+        Ulid id = Ulid.NewUlid();
+        DateTime now = DateTime.UtcNow;
+        string[] collaboratorNames = ["Story Owner"];
+        string[] tags = ["collaborative"];
 
         // Act
-        var item = new GetOwnStories.AuthorStoryItem(
+        GetOwnStories.AuthorStoryItem item = new(
             id,
             "Collaborative Story",
             "A story where I'm a collaborator",
@@ -89,8 +89,8 @@ public class GetOwnStoriesTests
     public void PaginatedCollectionResponse_CanBeCreated()
     {
         // Arrange
-        var stories = new[]
-        {
+        GetOwnStories.AuthorStoryItem[] stories =
+        [
             new GetOwnStories.AuthorStoryItem(
                 Ulid.NewUlid(),
                 "Story 1",
@@ -107,10 +107,10 @@ public class GetOwnStoriesTests
                 false,
                 false,
                 true)
-        };
+        ];
 
         // Act
-        var response = new PagedCollection<GetOwnStories.AuthorStoryItem>(
+        PagedCollection<GetOwnStories.AuthorStoryItem> response = new(
             stories.AsQueryable(),
             25,
             2,
@@ -130,10 +130,10 @@ public class GetOwnStoriesTests
     public void PaginatedCollectionResponse_WithFirstPage_HasCorrectPaginationFlags()
     {
         // Arrange
-        var stories = Array.Empty<GetOwnStories.AuthorStoryItem>();
+        GetOwnStories.AuthorStoryItem[] stories = Array.Empty<GetOwnStories.AuthorStoryItem>();
 
         // Act
-        var response = new PagedCollection<GetOwnStories.AuthorStoryItem>(
+        PagedCollection<GetOwnStories.AuthorStoryItem> response = new(
             stories.AsQueryable(),
             15,
             1,
@@ -148,10 +148,10 @@ public class GetOwnStoriesTests
     public void PaginatedCollectionResponse_WithLastPage_HasCorrectPaginationFlags()
     {
         // Arrange
-        var stories = Array.Empty<GetOwnStories.AuthorStoryItem>();
+        GetOwnStories.AuthorStoryItem[] stories = Array.Empty<GetOwnStories.AuthorStoryItem>();
 
         // Act
-        var response = new PagedCollection<GetOwnStories.AuthorStoryItem>(
+        PagedCollection<GetOwnStories.AuthorStoryItem> response = new(
             stories.AsQueryable(),
             15,
             2,

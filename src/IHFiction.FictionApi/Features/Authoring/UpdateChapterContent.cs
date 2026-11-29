@@ -95,39 +95,47 @@ internal sealed class UpdateChapterContent(
         CancellationToken cancellationToken = default)
     {
         // Authorize chapter access using centralized authorization service
-        var authResult = await authorizationService.AuthorizeChapterAccessAsync(
+        Result<ChapterAuthorizationResult> authResult = await authorizationService.AuthorizeChapterAccessAsync(
             id,
             claimsPrincipal,
             StoryAccessLevel.Edit,
             cancellationToken: cancellationToken);
 
-        if (authResult.IsFailure) return authResult.DomainError;
+        if (authResult.IsFailure)
+        {
+            return authResult.DomainError;
+        }
 
-        var authorizationResult = authResult.Value;
-        var chapter = authorizationResult.Chapter;
+
+        ChapterAuthorizationResult authorizationResult = authResult.Value;
+        Chapter chapter = authorizationResult.Chapter;
 
         // Sanitize input using markdown-aware sanitization
-        var options = markdownOptions.Value;
-        var isDevelopment = environment.IsDevelopment();
+        MarkdownOptions options = markdownOptions.Value;
+        bool isDevelopment = environment.IsDevelopment();
 
-        var sanitizedContent = MarkdownSanitizer.SanitizeContent(body.Content, options, isDevelopment);
-        var sanitizedNote1 = MarkdownSanitizer.SanitizeNote(body.Note1, options, isDevelopment);
-        var sanitizedNote2 = MarkdownSanitizer.SanitizeNote(body.Note2, options, isDevelopment);
+        string sanitizedContent = MarkdownSanitizer.SanitizeContent(body.Content, options, isDevelopment);
+        string? sanitizedNote1 = MarkdownSanitizer.SanitizeNote(body.Note1, options, isDevelopment);
+        string? sanitizedNote2 = MarkdownSanitizer.SanitizeNote(body.Note2, options, isDevelopment);
 
         try
         {
-            var now = dateTimeProvider.GetUtcNow().UtcDateTime;
+            DateTime now = dateTimeProvider.GetUtcNow().UtcDateTime;
 
-            var r = await workBodies.UpdateOneAsync(wb => wb.Id == chapter.WorkBodyId, Builders<WorkBody>.Update
+            UpdateResult r = await workBodies.UpdateOneAsync(wb => wb.Id == chapter.WorkBodyId, Builders<WorkBody>.Update
                 .Set(wb => wb.Content, sanitizedContent)
                 .Set(wb => wb.Note1, sanitizedNote1)
                 .Set(wb => wb.Note2, sanitizedNote2)
                 .Set(wb => wb.UpdatedAt, now), cancellationToken: cancellationToken);
 
             if (r is { ModifiedCount: 0 })
+            {
+
                 throw new DbUpdateException("Failed to update chapter content in the database.");
+            }
 
             // Save changes to both databases
+
             await context.SaveChangesAsync(cancellationToken);
 
             return new UpdateChapterContentResponse(
@@ -157,7 +165,7 @@ internal sealed class UpdateChapterContent(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPut("chapters/{id:ulid}/content", async (
+            return builder.MapPut("chapters/{id:ulid}/content", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] UpdateChapterContentQuery query,
                 [FromBody] UpdateChapterContentBody body,
@@ -166,7 +174,7 @@ internal sealed class UpdateChapterContent(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
+                Result<UpdateChapterContentResponse> result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetOwnChapterContent.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])

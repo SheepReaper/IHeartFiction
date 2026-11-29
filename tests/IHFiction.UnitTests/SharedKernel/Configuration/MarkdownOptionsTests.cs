@@ -8,7 +8,7 @@ public class MarkdownOptionsTests
     public void DefaultOptions_HasCorrectDefaults()
     {
         // Arrange & Act
-        var options = new MarkdownOptions();
+        MarkdownOptions options = new();
 
         // Assert
         Assert.Equal(5 * 1024 * 1024, options.MaxBase64ImageSizeBytes); // 5MB
@@ -23,7 +23,7 @@ public class MarkdownOptionsTests
     public void AllowedImageDomains_ContainsExpectedDomains()
     {
         // Arrange
-        var options = new MarkdownOptions();
+        MarkdownOptions options = new();
 
         // Assert - Check for some key domains
         Assert.Contains("imgur.com", options.AllowedImageDomains);
@@ -39,7 +39,7 @@ public class MarkdownOptionsTests
     public void AllowedImageDomains_IsCaseInsensitive()
     {
         // Arrange
-        var options = new MarkdownOptions();
+        MarkdownOptions options = new();
 
         // Act & Assert
         Assert.Contains("IMGUR.COM", options.AllowedImageDomains);
@@ -51,7 +51,7 @@ public class MarkdownOptionsTests
     public void AllowedLinkDomains_IsCaseInsensitive()
     {
         // Arrange
-        var options = new MarkdownOptions();
+        MarkdownOptions options = new();
         options.AllowedLinkDomains.Add("example.com");
 
         // Act & Assert
@@ -71,8 +71,8 @@ public class MarkdownOptionsTests
     public void MaxBase64ImageSizeBytes_CanBeModified()
     {
         // Arrange
-        var options = new MarkdownOptions();
-        var newSize = 10 * 1024 * 1024; // 10MB
+        MarkdownOptions options = new();
+        int newSize = 10 * 1024 * 1024; // 10MB
 
         // Act
         options.MaxBase64ImageSizeBytes = newSize;
@@ -85,10 +85,11 @@ public class MarkdownOptionsTests
     public void AllowHttpInDevelopment_CanBeModified()
     {
         // Arrange
-        var options = new MarkdownOptions();
-
-        // Act
-        options.AllowInsecureHttp = true;
+        MarkdownOptions options = new()
+        {
+            // Act
+            AllowInsecureHttp = true
+        };
 
         // Assert
         Assert.True(options.AllowInsecureHttp);
@@ -98,10 +99,11 @@ public class MarkdownOptionsTests
     public void AllowAllHttpsLinks_CanBeModified()
     {
         // Arrange
-        var options = new MarkdownOptions();
-
-        // Act
-        options.AllowAllHttpsLinks = false;
+        MarkdownOptions options = new()
+        {
+            // Act
+            AllowAllHttpsLinks = false
+        };
 
         // Assert
         Assert.False(options.AllowAllHttpsLinks);
@@ -111,10 +113,11 @@ public class MarkdownOptionsTests
     public void AllowRelativeLinks_CanBeModified()
     {
         // Arrange
-        var options = new MarkdownOptions();
-
-        // Act
-        options.AllowRelativeLinks = true;
+        MarkdownOptions options = new()
+        {
+            // Act
+            AllowRelativeLinks = true
+        };
 
         // Assert
         Assert.True(options.AllowRelativeLinks);
@@ -124,8 +127,8 @@ public class MarkdownOptionsTests
     public void AllowedImageDomains_CanBeModified()
     {
         // Arrange
-        var options = new MarkdownOptions();
-        var originalCount = options.AllowedImageDomains.Count;
+        MarkdownOptions options = new();
+        int originalCount = options.AllowedImageDomains.Count;
 
         // Act
         options.AllowedImageDomains.Add("custom-domain.com");
@@ -139,7 +142,7 @@ public class MarkdownOptionsTests
     public void AllowedLinkDomains_CanBeModified()
     {
         // Arrange
-        var options = new MarkdownOptions();
+        MarkdownOptions options = new();
 
         // Act
         options.AllowedLinkDomains.Add("trusted-site.com");
@@ -153,11 +156,11 @@ public class MarkdownOptionsTests
     public void AllowedImageDomains_ContainsPopularImageHosts()
     {
         // Arrange
-        var options = new MarkdownOptions();
+        MarkdownOptions options = new();
 
         // Assert - Verify we have good coverage of popular image hosting services
-        var expectedDomains = new[]
-        {
+        string[] expectedDomains =
+        [
             "imgur.com",
             "i.imgur.com",
             "cdn.discordapp.com",
@@ -172,9 +175,9 @@ public class MarkdownOptionsTests
             "googleusercontent.com",
             "medium.com",
             "substackcdn.com"
-        };
+        ];
 
-        foreach (var domain in expectedDomains)
+        foreach (string? domain in expectedDomains)
         {
             Assert.Contains(domain, options.AllowedImageDomains);
         }

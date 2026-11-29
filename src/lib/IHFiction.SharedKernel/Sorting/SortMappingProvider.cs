@@ -4,7 +4,7 @@ public sealed class SortMappingProvider(IEnumerable<ISortMappingDefinition> sort
 {
     public SortMapping[] GetMappings<TSource, TDestination>()
     {
-        var sortMappingDefinition = sortMappingDefinitions
+        SortMappingDefinition<TSource, TDestination>? sortMappingDefinition = sortMappingDefinitions
             .OfType<SortMappingDefinition<TSource, TDestination>>()
             .FirstOrDefault();
 

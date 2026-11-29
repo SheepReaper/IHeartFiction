@@ -21,7 +21,8 @@ internal static class OpenApiExamples
         /// Example ULID for work identification.
         /// </summary>
         public static readonly Ulid ExampleWorkId = Ulid.Parse("01ARZ3NDEKTSV4RRFFQ69G5FB0", CultureInfo.InvariantCulture);
-        
+
+
         /// <summary>
         /// Example user GUID.
         /// </summary>

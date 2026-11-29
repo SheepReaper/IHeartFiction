@@ -3,6 +3,7 @@ using System.Security.Claims;
 
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Searching.Domain;
+using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Infrastructure;
@@ -10,6 +11,7 @@ using IHFiction.SharedKernel.Infrastructure;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace IHFiction.FictionApi.Features.Administration;
 
@@ -41,54 +43,78 @@ internal sealed partial class MergeCanonicalTags(
         ClaimsPrincipal principal,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(body.Reason) || body.Reason.Trim().Length < 3) return Errors.InvalidReason;
-        if (body.SourceTagIds is null || body.SourceTagIds.Length == 0) return Errors.InvalidSelection;
-
-        var parsedSourceIds = new List<Ulid>(body.SourceTagIds.Length);
-        foreach (var sourceTagId in body.SourceTagIds)
+        if (string.IsNullOrWhiteSpace(body.Reason) || body.Reason.Trim().Length < 3)
         {
-            if (!Ulid.TryParse(sourceTagId, out var parsedSourceId)) return Errors.InvalidSelection;
+            return Errors.InvalidReason;
+        }
+
+
+        if (body.SourceTagIds is null || body.SourceTagIds.Length == 0)
+        {
+            return Errors.InvalidSelection;
+        }
+
+        List<Ulid> parsedSourceIds = [with(body.SourceTagIds.Length)];
+        foreach (string sourceTagId in body.SourceTagIds)
+        {
+            if (!Ulid.TryParse(sourceTagId, out Ulid parsedSourceId))
+            {
+                return Errors.InvalidSelection;
+            }
+
+
             parsedSourceIds.Add(parsedSourceId);
         }
 
-        var sourceIds = parsedSourceIds.Distinct().ToArray();
-        if (sourceIds.Length != body.SourceTagIds.Length || sourceIds.Contains(body.CanonicalTagId)) return Errors.InvalidSelection;
+        Ulid[] sourceIds = [.. parsedSourceIds.Distinct()];
+        if (sourceIds.Length != body.SourceTagIds.Length || sourceIds.Contains(body.CanonicalTagId))
+        {
+            return Errors.InvalidSelection;
+        }
 
-        var requestedIds = sourceIds.Append(body.CanonicalTagId).ToArray();
-        var existingIds = await context.Tags.OfType<CanonicalTag>()
+
+        Ulid[] requestedIds = [.. sourceIds, body.CanonicalTagId];
+        List<Ulid> existingIds = await context.Tags.OfType<CanonicalTag>()
             .Where(tag => requestedIds.Contains(tag.Id))
             .Select(tag => tag.Id)
             .ToListAsync(cancellationToken);
-        if (existingIds.Count != requestedIds.Length) return Errors.NotFound;
+        if (existingIds.Count != requestedIds.Length)
+        {
+            return Errors.NotFound;
+        }
+
 
         MergeCanonicalTagsResponse? response = null;
-        var strategy = context.Database.CreateExecutionStrategy();
+        IExecutionStrategy strategy = context.Database.CreateExecutionStrategy();
         await strategy.ExecuteInTransactionAsync(async transactionCancellationToken =>
         {
             context.ChangeTracker.Clear();
-            var tags = await context.Tags.OfType<CanonicalTag>()
+            List<CanonicalTag> tags = await context.Tags.OfType<CanonicalTag>()
                 .Where(tag => requestedIds.Contains(tag.Id))
                 .Include(tag => tag.Synonyms)
                 .Include(tag => tag.Works)
                 .ToListAsync(transactionCancellationToken);
-            var target = tags.Single(tag => tag.Id == body.CanonicalTagId);
-            var sources = tags.Where(tag => tag.Id != target.Id).ToArray();
-            var familyKeys = target.Synonyms.Select(synonym => synonym.NormalizedKey)
+            CanonicalTag target = tags.Single(tag => tag.Id == body.CanonicalTagId);
+            CanonicalTag[] sources = [.. tags.Where(tag => tag.Id != target.Id)];
+            HashSet<string> familyKeys = target.Synonyms.Select(synonym => synonym.NormalizedKey)
                 .Append(target.NormalizedKey)
                 .ToHashSet(StringComparer.Ordinal);
-            var sourceSpellings = sources
-                .Select(source => (source.Category, source.Subcategory, source.Value, source.NormalizedKey))
-                .ToArray();
+            (string Category, string? Subcategory, string Value, string NormalizedKey)[] sourceSpellings = [.. sources.Select(source => (source.Category, source.Subcategory, source.Value, source.NormalizedKey))];
 
-            foreach (var source in sources)
+            foreach (CanonicalTag? source in sources)
             {
-                foreach (var work in source.Works.ToArray())
+                foreach (Work? work in source.Works.ToArray())
                 {
-                    if (!target.Works.Any(candidate => candidate.Id == work.Id)) target.Works.Add(work);
+                    if (!target.Works.Any(candidate => candidate.Id == work.Id))
+                    {
+                        target.Works.Add(work);
+                    }
+
+
                     work.Tags.Remove(source);
                 }
 
-                foreach (var synonym in source.Synonyms.ToArray())
+                foreach (SynonymTag? synonym in source.Synonyms.ToArray())
                 {
                     if (familyKeys.Add(synonym.NormalizedKey))
                     {
@@ -109,17 +135,22 @@ internal sealed partial class MergeCanonicalTags(
             await context.SaveChangesAsync(acceptAllChangesOnSuccess: false, transactionCancellationToken);
             context.ChangeTracker.AcceptAllChanges();
 
-            foreach (var spelling in sourceSpellings)
+            foreach ((string category, string? subcategory, string value, string normalizedKey) in sourceSpellings)
             {
-                if (!familyKeys.Add(spelling.NormalizedKey)) continue;
-                context.Tags.Add(Tag.CreateSynonym(target, spelling.Category, spelling.Subcategory, spelling.Value));
+                if (!familyKeys.Add(normalizedKey))
+                {
+                    continue;
+                }
+
+
+                context.Tags.Add(Tag.CreateSynonym(target, category, subcategory, value));
             }
 
             await context.SaveChangesAsync(acceptAllChangesOnSuccess: false, transactionCancellationToken);
             context.ChangeTracker.AcceptAllChanges();
 
             context.ChangeTracker.Clear();
-            var persistedTarget = await context.Tags.OfType<CanonicalTag>()
+            CanonicalTag persistedTarget = await context.Tags.OfType<CanonicalTag>()
                 .Include(tag => tag.Synonyms)
                 .Include(tag => tag.Works)
                 .SingleAsync(tag => tag.Id == body.CanonicalTagId, transactionCancellationToken);
@@ -154,8 +185,10 @@ internal sealed partial class MergeCanonicalTags(
     {
         public string Name => EndpointName;
 
-        public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder) => builder
-            .MapPost("admin/tags/merge", async (
+        public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
+        {
+            return builder
+            .MapPost("admin/tags/merge", static async (
                 [FromBody] MergeCanonicalTagsBody body,
                 MergeCanonicalTags useCase,
                 ClaimsPrincipal principal,
@@ -167,5 +200,7 @@ internal sealed partial class MergeCanonicalTags(
             .RequireAuthorization("admin")
             .WithStandardResponses()
             .Produces<MergeCanonicalTagsResponse>();
+        }
+
     }
 }

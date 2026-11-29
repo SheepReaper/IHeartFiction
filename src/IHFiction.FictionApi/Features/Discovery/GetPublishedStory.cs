@@ -41,7 +41,8 @@ internal sealed class GetPublishedStory(EntityLoaderService entityLoader) : IUse
         public StoryTag(string category, string? subcategory, string value)
             : this(category, subcategory, value, string.IsNullOrWhiteSpace(subcategory)
                 ? $"{category}:{value}"
-                : $"{category}:{subcategory}:{value}") { }
+                : $"{category}:{subcategory}:{value}")
+        { }
     }
 
     /// <summary>
@@ -122,7 +123,8 @@ internal sealed class GetPublishedStory(EntityLoaderService entityLoader) : IUse
             string type, bool hasCoverImage, IEnumerable<StoryAuthor> authors, IEnumerable<StoryTag> tags,
             IEnumerable<BookItem> books, IEnumerable<ChapterItem> chapters)
             : this(id, title, description, StoryCompletionStatus.InProgress.ToString(), publishedAt, isPublished, updatedAt, createdAt, ownerId, ownerName,
-                type, hasCoverImage, authors, tags, books, chapters, 0) { }
+                type, hasCoverImage, authors, tags, books, chapters, 0)
+        { }
     }
 
     public async Task<Result<GetPublishedStoryResponse>> HandleAsync(
@@ -130,14 +132,22 @@ internal sealed class GetPublishedStory(EntityLoaderService entityLoader) : IUse
         CancellationToken cancellationToken = default)
     {
         // Load story with full details using the centralized entity loader
-        var story = await entityLoader.LoadStoryWithFullDetailsAsync(id, asNoTracking: true, cancellationToken: cancellationToken);
+        Story? story = await entityLoader.LoadStoryWithFullDetailsAsync(id, asNoTracking: true, cancellationToken: cancellationToken);
 
-        if (story is null) return CommonErrors.Story.NotFound;
+        if (story is null)
+        {
+            return CommonErrors.Story.NotFound;
+        }
+
 
         if (!story.IsPublished)
-            return CommonErrors.Story.NotPublished;
+        {
 
-        var storyType = GetCurrentStoryType(story);
+            return CommonErrors.Story.NotPublished;
+        }
+
+
+        string storyType = GetCurrentStoryType(story);
 
         return !story.IsPublished
             ? CommonErrors.Story.NotPublished
@@ -183,27 +193,32 @@ internal sealed class GetPublishedStory(EntityLoaderService entityLoader) : IUse
     }
 
 
-    private sealed class OwnerFirst(Ulid ownerId): Comparer<Ulid>
+    private sealed class OwnerFirst(Ulid ownerId) : Comparer<Ulid>
     {
-        public override int Compare(Ulid x, Ulid y) => (x, y) switch
+        public override int Compare(Ulid x, Ulid y)
         {
-            { } when x == ownerId && y != ownerId => -1,
-            { } when x != ownerId && y == ownerId => 1,
-            _ => 0
-        };
+            return (x, y) switch
+            {
+                { } when x == ownerId && y != ownerId => -1,
+                { } when x != ownerId && y == ownerId => 1,
+                _ => 0
+            };
+        }
+
     }
 
     public static string EndpointName => nameof(GetPublishedStory);
 
     internal static List<LinkItem> BuildStoryLinks(LinkService linker, GetPublishedStoryResponse story)
     {
-        var storyId = story.Id.ToString();
-        var links = new List<LinkItem>
-        {
+        string storyId = story.Id.ToString();
+        List<LinkItem> links =
+
+        [
             linker.Create<GetPublishedStory>("self", HttpMethods.Get, [new("id", storyId)]),
             linker.Create<GetAuthor>("author", HttpMethods.Get, [new("id", story.OwnerId.ToString())]),
             linker.Create<GetPublishedWorkMeta>("meta", HttpMethods.Get, [new("id", storyId)])
-        };
+        ];
 
         if (story.Type is StoryType.MultiChapter or StoryType.MultiBook || story.Chapters.Any() || story.Books.Any())
         {
@@ -231,7 +246,7 @@ internal sealed class GetPublishedStory(EntityLoaderService entityLoader) : IUse
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, cancellationToken);
+                Result<GetPublishedStoryResponse> result = await useCase.HandleAsync(id, cancellationToken);
 
                 return result
                     .WithLinks(story => BuildStoryLinks(linker, story))

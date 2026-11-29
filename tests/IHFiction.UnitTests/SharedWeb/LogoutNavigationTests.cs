@@ -30,14 +30,17 @@ public sealed class LogoutNavigationTests
     [InlineData("stories", "/")]
     [InlineData("/stories\n", "/")]
     public void LogoutDestination_RejectsNonlocalValues(string? supplied, string expected)
-        => Assert.Equal(expected, LoginLogoutEndpointRouteBuilderExtensions.CreateLogoutProperties(supplied, new DefaultHttpContext()).RedirectUri);
+    {
+        Assert.Equal(expected, LoginLogoutEndpointRouteBuilderExtensions.CreateLogoutProperties(supplied, new DefaultHttpContext()).RedirectUri);
+    }
+
 
     [Theory]
     [InlineData(null, "/app/")]
     [InlineData("~/stories?q=Ghost", "/app/stories?q=Ghost")]
     public void LogoutDestination_RespectsPathBase(string? supplied, string expected)
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
         context.Request.PathBase = "/app";
         Assert.Equal(expected, LoginLogoutEndpointRouteBuilderExtensions.CreateLogoutProperties(supplied, context).RedirectUri);
     }

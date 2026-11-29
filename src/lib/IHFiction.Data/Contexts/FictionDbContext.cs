@@ -1,13 +1,13 @@
-using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore;
-
-using IHFiction.Data.BrowserReports.Domain;
 using IHFiction.Data.AgentAuth.Domain;
 using IHFiction.Data.Authors.Domain;
+using IHFiction.Data.BrowserReports.Domain;
 using IHFiction.Data.Infrastructure;
 using IHFiction.Data.Notifications.Domain;
 using IHFiction.Data.Searching.Domain;
 using IHFiction.Data.Stories.Domain;
+
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 
 using MongoDB.Bson;
 using MongoDB.EntityFrameworkCore.Storage.ValueConversion;
@@ -51,7 +51,7 @@ public class FictionDbContext(DbContextOptions options) : DbContext(options), ID
         modelBuilder
             .HasDefaultSchema(Schemas.Application)
             .ApplyConfigurationsFromAssembly(typeof(FictionDbContext).Assembly,
-                config => !config.IsAssignableTo(typeof(IEntityTypeConfiguration<WorkBody>)));
+                static config => !config.IsAssignableTo(typeof(IEntityTypeConfiguration<WorkBody>)));
 
         // Keep Wolverine's durable inbox/outbox schema under the same EF migration
         // lifecycle as the rest of the relational model.

@@ -21,8 +21,8 @@ public sealed class HomepageLinkHeaderMiddlewareTests
     [InlineData("GET", "/read/01J00000000000000000000000")]
     public async Task InvokeAsync_ForSuccessfulHomepage_AddsDiscoveryLinks(string method, string path)
     {
-        var context = CreateContext(method, path);
-        var sut = CreateMiddleware(StatusCodes.Status200OK);
+        DefaultHttpContext context = CreateContext(method, path);
+        HomepageLinkHeaderMiddleware sut = CreateMiddleware(StatusCodes.Status200OK);
 
         await sut.InvokeAsync(context, Options.Create(new ApiUrlOptions
         {
@@ -48,8 +48,8 @@ public sealed class HomepageLinkHeaderMiddlewareTests
     [InlineData("GET", "/", StatusCodes.Status500InternalServerError)]
     public async Task InvokeAsync_ForIneligibleResponse_DoesNotAddDiscoveryLinks(string method, string path, int statusCode)
     {
-        var context = CreateContext(method, path);
-        var sut = CreateMiddleware(statusCode);
+        DefaultHttpContext context = CreateContext(method, path);
+        HomepageLinkHeaderMiddleware sut = CreateMiddleware(statusCode);
 
         await sut.InvokeAsync(context, Options.Create(new ApiUrlOptions
         {
@@ -66,15 +66,15 @@ public sealed class HomepageLinkHeaderMiddlewareTests
     [InlineData("/stories", "?page=2")]
     public async Task InvokeAsync_ForComponentEndpoint_AddsMarkdownAlternateAndPreservesExistingLinks(string path, string queryString)
     {
-        var context = CreateContext(HttpMethods.Get, path);
+        DefaultHttpContext context = CreateContext(HttpMethods.Get, path);
         context.Request.QueryString = new QueryString(queryString);
         context.Response.Headers.Link = "<https://example.test/custom>; rel=\"custom\"";
         context.SetEndpoint(new Endpoint(
-            _ => Task.CompletedTask,
+            static _ => Task.CompletedTask,
             new EndpointMetadataCollection(new ComponentTypeMetadata(typeof(TestComponent))),
             "component"));
 
-        var sut = CreateMiddleware(StatusCodes.Status200OK);
+        HomepageLinkHeaderMiddleware sut = CreateMiddleware(StatusCodes.Status200OK);
         await sut.InvokeAsync(context, Options.Create(new ApiUrlOptions
         {
             BaseUrl = new Uri("https://api.example.test"),
@@ -86,8 +86,9 @@ public sealed class HomepageLinkHeaderMiddlewareTests
 
     private sealed class TestComponent : ComponentBase;
 
-    private static HomepageLinkHeaderMiddleware CreateMiddleware(int statusCode) =>
-        new(async context =>
+    private static HomepageLinkHeaderMiddleware CreateMiddleware(int statusCode)
+    {
+        return new(async context =>
         {
             context.Response.StatusCode = statusCode;
             if (context.Features.Get<IHttpResponseFeature>() is TestHttpResponseFeature feature)
@@ -97,11 +98,13 @@ public sealed class HomepageLinkHeaderMiddlewareTests
 
             await context.Response.WriteAsync("response");
         });
+    }
+
 
     private static DefaultHttpContext CreateContext(string method, string path)
     {
-        var context = new DefaultHttpContext();
-        var responseFeature = new TestHttpResponseFeature();
+        DefaultHttpContext context = new();
+        TestHttpResponseFeature responseFeature = new();
         context.Features.Set<IHttpResponseFeature>(responseFeature);
         context.Request.Method = method;
         context.Request.Path = path;
@@ -118,16 +121,26 @@ public sealed class HomepageLinkHeaderMiddlewareTests
         public Stream Body { get; set; } = new MemoryStream();
         public bool HasStarted { get; private set; }
 
-        public void OnStarting(Func<object, Task> callback, object state) => _onStarting.Add((callback, state));
+        public void OnStarting(Func<object, Task> callback, object state)
+        {
+            _onStarting.Add((callback, state));
+        }
+
+
         public void OnCompleted(Func<object, Task> callback, object state) { }
 
         public async Task FireOnStartingAsync()
         {
-            if (HasStarted) return;
-            HasStarted = true;
-            for (var i = _onStarting.Count - 1; i >= 0; i--)
+            if (HasStarted)
             {
-                var (callback, state) = _onStarting[i];
+                return;
+            }
+
+
+            HasStarted = true;
+            for (int i = _onStarting.Count - 1; i >= 0; i--)
+            {
+                (Func<object, Task>? callback, object? state) = _onStarting[i];
                 await callback(state);
             }
         }

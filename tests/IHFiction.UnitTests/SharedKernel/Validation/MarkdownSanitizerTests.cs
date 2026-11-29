@@ -11,7 +11,7 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithNullOrEmpty_ReturnsEmpty()
     {
         // Act & Assert
-        Assert.Equal(string.Empty, MarkdownSanitizer.SanitizeContent(null!, _defaultOptions, false));
+        Assert.Equal(string.Empty, MarkdownSanitizer.SanitizeContent(null, _defaultOptions, false));
         Assert.Equal(string.Empty, MarkdownSanitizer.SanitizeContent("", _defaultOptions, false));
         Assert.Equal(string.Empty, MarkdownSanitizer.SanitizeContent("   ", _defaultOptions, false));
     }
@@ -20,10 +20,10 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithPlainText_PreservesContent()
     {
         // Arrange
-        var content = "This is plain text content.";
+        string content = "This is plain text content.";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Equal(content, result);
@@ -33,7 +33,7 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithValidMarkdown_PreservesMarkdown()
     {
         // Arrange
-        var content = """
+        string content = """
             # Heading
             
             This is **bold** and *italic* text.
@@ -44,7 +44,7 @@ public class MarkdownSanitizerTests
             """;
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Equal(content, result);
@@ -54,10 +54,10 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithValidImage_PreservesImage()
     {
         // Arrange
-        var content = "![Alt text](https://imgur.com/image.png)";
+        string content = "![Alt text](https://imgur.com/image.png)";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Equal(content, result);
@@ -67,10 +67,10 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithInvalidImageDomain_ReplacesWithAltText()
     {
         // Arrange
-        var content = "![Alt text](https://evil-site.com/image.png)";
+        string content = "![Alt text](https://evil-site.com/image.png)";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Equal("[Image: Alt text]", result);
@@ -80,10 +80,10 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithValidLink_PreservesLink()
     {
         // Arrange
-        var content = "[Link text](https://example.com)";
+        string content = "[Link text](https://example.com)";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Equal(content, result);
@@ -93,10 +93,10 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithJavaScriptLink_RemovesLink()
     {
         // Arrange
-        var content = "[Click me](javascript:alert('xss'))";
+        string content = "[Click me](javascript:alert('xss'))";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Equal("Click me", result);
@@ -106,10 +106,10 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithHttpImageInDevelopment_PreservesImage()
     {
         // Arrange
-        var content = "![Alt text](http://imgur.com/image.png)";
+        string content = "![Alt text](http://imgur.com/image.png)";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _developmentOptions, true);
+        string result = MarkdownSanitizer.SanitizeContent(content, _developmentOptions, true);
 
         // Assert
         Assert.Equal(content, result);
@@ -119,10 +119,10 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithHttpImageInProduction_ReplacesWithAltText()
     {
         // Arrange
-        var content = "![Alt text](http://imgur.com/image.png)";
+        string content = "![Alt text](http://imgur.com/image.png)";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Equal("[Image: Alt text]", result);
@@ -132,10 +132,10 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithValidBase64Image_PreservesImage()
     {
         // Arrange
-        var content = "![Alt text](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==)";
+        string content = "![Alt text](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==)";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Equal(content, result);
@@ -145,11 +145,11 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithOversizedBase64Image_ReplacesWithAltText()
     {
         // Arrange
-        var largeBase64 = new string('A', 7000000); // ~7MB
-        var content = $"![Alt text](data:image/png;base64,{largeBase64})";
+        string largeBase64 = new('A', 7000000); // ~7MB
+        string content = $"![Alt text](data:image/png;base64,{largeBase64})";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Equal("[Image: Alt text]", result);
@@ -159,10 +159,10 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithScriptTags_RemovesScriptTags()
     {
         // Arrange
-        var content = "This has <script>alert('xss')</script> content.";
+        string content = "This has <script>alert('xss')</script> content.";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Equal("This has  content.", result);
@@ -172,10 +172,10 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithExcessiveWhitespace_NormalizesWhitespace()
     {
         // Arrange
-        var content = "This     has     excessive     whitespace.";
+        string content = "This     has     excessive     whitespace.";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Equal("This    has    excessive    whitespace.", result);
@@ -194,10 +194,10 @@ public class MarkdownSanitizerTests
     public void SanitizeNote_WithValidContent_PreservesContent()
     {
         // Arrange
-        var note = "This is a **bold** note.";
+        string note = "This is a **bold** note.";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeNote(note, _defaultOptions, false);
+        string? result = MarkdownSanitizer.SanitizeNote(note, _defaultOptions, false);
 
         // Assert
         Assert.Equal(note, result);
@@ -207,10 +207,10 @@ public class MarkdownSanitizerTests
     public void SanitizeNote_WithExcessiveWhitespace_NormalizesWhitespace()
     {
         // Arrange
-        var note = "This   has   excessive   whitespace.";
+        string note = "This   has   excessive   whitespace.";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeNote(note, _defaultOptions, false);
+        string? result = MarkdownSanitizer.SanitizeNote(note, _defaultOptions, false);
 
         // Assert
         Assert.Equal("This has excessive whitespace.", result);
@@ -220,10 +220,10 @@ public class MarkdownSanitizerTests
     public void SanitizeNote_WithMultilineContent_PreservesLineBreaks()
     {
         // Arrange
-        var note = "First   line\n\nSecond   line";
+        string note = "First   line\n\nSecond   line";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeNote(note, _defaultOptions, false);
+        string? result = MarkdownSanitizer.SanitizeNote(note, _defaultOptions, false);
 
         // Assert
         Assert.NotNull(result);
@@ -236,10 +236,10 @@ public class MarkdownSanitizerTests
     public void SanitizeNote_WithInvalidLink_RemovesLink()
     {
         // Arrange
-        var note = "Check out [this link](javascript:alert('xss')).";
+        string note = "Check out [this link](javascript:alert('xss')).";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeNote(note, _defaultOptions, false);
+        string? result = MarkdownSanitizer.SanitizeNote(note, _defaultOptions, false);
 
         // Assert
         Assert.Equal("Check out this link.", result);
@@ -249,7 +249,7 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithComplexMixedContent_SanitizesCorrectly()
     {
         // Arrange
-        var content = """
+        string content = """
             # My Story
             
             ![Valid image](https://imgur.com/valid.png)
@@ -264,7 +264,7 @@ public class MarkdownSanitizerTests
             """;
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Contains("![Valid image](https://imgur.com/valid.png)", result);
@@ -280,10 +280,10 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithImageTitle_PreservesTitle()
     {
         // Arrange
-        var content = "![Alt text](https://imgur.com/image.png \"Image Title\")";
+        string content = "![Alt text](https://imgur.com/image.png \"Image Title\")";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Equal(content, result);
@@ -293,10 +293,10 @@ public class MarkdownSanitizerTests
     public void SanitizeContent_WithLinkTitle_PreservesTitle()
     {
         // Arrange
-        var content = "[Link text](https://example.com \"Link Title\")";
+        string content = "[Link text](https://example.com \"Link Title\")";
 
         // Act
-        var result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
+        string result = MarkdownSanitizer.SanitizeContent(content, _defaultOptions, false);
 
         // Assert
         Assert.Equal(content, result);

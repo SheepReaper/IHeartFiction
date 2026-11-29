@@ -7,9 +7,9 @@ public sealed class TagCanonicalizationServiceTests
     [Fact]
     public void TagCanonicalizationService_NormalizesEquivalentTagVariants()
     {
-        var canonicalKeyA = TagCanonicalizationService.BuildKey("universe", null, "HarryPotter");
-        var canonicalKeyB = TagCanonicalizationService.BuildKey("universe", null, "harry_potter");
-        var canonicalKeyC = TagCanonicalizationService.BuildKey("universe", null, "harry-potter");
+        string canonicalKeyA = TagCanonicalizationService.BuildKey("universe", null, "HarryPotter");
+        string canonicalKeyB = TagCanonicalizationService.BuildKey("universe", null, "harry_potter");
+        string canonicalKeyC = TagCanonicalizationService.BuildKey("universe", null, "harry-potter");
 
         Assert.Equal("universe:harrypotter", canonicalKeyA);
         Assert.Equal(canonicalKeyA, canonicalKeyB);

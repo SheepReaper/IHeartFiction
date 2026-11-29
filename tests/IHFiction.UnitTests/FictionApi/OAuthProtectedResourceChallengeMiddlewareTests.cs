@@ -14,8 +14,8 @@ public sealed class OAuthProtectedResourceChallengeMiddlewareTests
     [Fact]
     public async Task InvokeAsync_ForUnauthorizedResponse_AddsProtectedResourceMetadataChallenge()
     {
-        var context = CreateContext();
-        var sut = CreateMiddleware(StatusCodes.Status401Unauthorized);
+        DefaultHttpContext context = CreateContext();
+        OAuthProtectedResourceChallengeMiddleware sut = CreateMiddleware(StatusCodes.Status401Unauthorized);
 
         await sut.InvokeAsync(context, CreateOptions());
 
@@ -27,9 +27,9 @@ public sealed class OAuthProtectedResourceChallengeMiddlewareTests
     [Fact]
     public async Task InvokeAsync_ForUnauthorizedBearerChallenge_PreservesExistingParameters()
     {
-        var context = CreateContext();
+        DefaultHttpContext context = CreateContext();
         context.Response.Headers.WWWAuthenticate = "Bearer error=\"invalid_token\"";
-        var sut = CreateMiddleware(StatusCodes.Status401Unauthorized);
+        OAuthProtectedResourceChallengeMiddleware sut = CreateMiddleware(StatusCodes.Status401Unauthorized);
 
         await sut.InvokeAsync(context, CreateOptions());
 
@@ -41,9 +41,9 @@ public sealed class OAuthProtectedResourceChallengeMiddlewareTests
     [Fact]
     public async Task InvokeAsync_ForUnauthorizedResponse_PreservesOtherAuthenticationSchemes()
     {
-        var context = CreateContext();
+        DefaultHttpContext context = CreateContext();
         context.Response.Headers.WWWAuthenticate = "Basic realm=\"legacy\"";
-        var sut = CreateMiddleware(StatusCodes.Status401Unauthorized);
+        OAuthProtectedResourceChallengeMiddleware sut = CreateMiddleware(StatusCodes.Status401Unauthorized);
 
         await sut.InvokeAsync(context, CreateOptions());
 
@@ -58,16 +58,17 @@ public sealed class OAuthProtectedResourceChallengeMiddlewareTests
     [InlineData(StatusCodes.Status403Forbidden)]
     public async Task InvokeAsync_ForNonUnauthorizedResponse_DoesNotAddChallenge(int statusCode)
     {
-        var context = CreateContext();
-        var sut = CreateMiddleware(statusCode);
+        DefaultHttpContext context = CreateContext();
+        OAuthProtectedResourceChallengeMiddleware sut = CreateMiddleware(statusCode);
 
         await sut.InvokeAsync(context, CreateOptions());
 
         context.Response.Headers.Should().NotContainKey(HeaderNames.WWWAuthenticate);
     }
 
-    private static OAuthProtectedResourceChallengeMiddleware CreateMiddleware(int statusCode) =>
-        new(async context =>
+    private static OAuthProtectedResourceChallengeMiddleware CreateMiddleware(int statusCode)
+    {
+        return new(async context =>
         {
             context.Response.StatusCode = statusCode;
             if (context.Features.Get<IHttpResponseFeature>() is TestHttpResponseFeature feature)
@@ -77,15 +78,20 @@ public sealed class OAuthProtectedResourceChallengeMiddlewareTests
 
             await context.Response.WriteAsync("response");
         });
+    }
 
-    private static IOptions<BaseUrlOptions> CreateOptions() => Options.Create(new BaseUrlOptions
+    private static IOptions<BaseUrlOptions> CreateOptions()
     {
-        BaseUrl = new Uri("https://api.example.test"),
-    });
+        return Options.Create(new BaseUrlOptions
+        {
+            BaseUrl = new Uri("https://api.example.test"),
+        });
+    }
+
 
     private static DefaultHttpContext CreateContext()
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
         context.Features.Set<IHttpResponseFeature>(new TestHttpResponseFeature());
         return context;
     }
@@ -100,16 +106,26 @@ public sealed class OAuthProtectedResourceChallengeMiddlewareTests
         public Stream Body { get; set; } = new MemoryStream();
         public bool HasStarted { get; private set; }
 
-        public void OnStarting(Func<object, Task> callback, object state) => _onStarting.Add((callback, state));
+        public void OnStarting(Func<object, Task> callback, object state)
+        {
+            _onStarting.Add((callback, state));
+        }
+
+
         public void OnCompleted(Func<object, Task> callback, object state) { }
 
         public async Task FireOnStartingAsync()
         {
-            if (HasStarted) return;
-            HasStarted = true;
-            for (var i = _onStarting.Count - 1; i >= 0; i--)
+            if (HasStarted)
             {
-                var (callback, state) = _onStarting[i];
+                return;
+            }
+
+
+            HasStarted = true;
+            for (int i = _onStarting.Count - 1; i >= 0; i--)
+            {
+                (Func<object, Task>? callback, object? state) = _onStarting[i];
                 await callback(state);
             }
         }

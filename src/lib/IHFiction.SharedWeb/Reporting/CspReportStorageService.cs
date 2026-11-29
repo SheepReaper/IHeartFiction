@@ -2,11 +2,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
-
 using IHFiction.Data.BrowserReports.Domain;
 using IHFiction.Data.Contexts;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace IHFiction.SharedWeb.Reporting;
 
@@ -15,11 +15,11 @@ internal sealed partial class CspReportStorageService(
     ILogger<CspReportStorageService> logger,
     TimeProvider? timeProvider = null)
 {
-    private readonly TimeProvider timeProvider = timeProvider ?? TimeProvider.System;
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public async Task StoreAsync(IEnumerable<BrowserReport> reports, CancellationToken cancellationToken)
     {
-        foreach (var report in reports)
+        foreach (BrowserReport report in reports)
         {
             if (report is CspViolationReport cspReport)
             {
@@ -36,8 +36,8 @@ internal sealed partial class CspReportStorageService(
 
     public static string CreateCspFingerprint(CspViolationReport report)
     {
-        var statusCode = report.Body.StatusCode.HasValue ? ((int)report.Body.StatusCode.Value).ToString("D", null) : string.Empty;
-        var canonical = string.Join('\u001f',
+        string statusCode = report.Body.StatusCode.HasValue ? ((int)report.Body.StatusCode.Value).ToString("D", null) : string.Empty;
+        string canonical = string.Join('\u001f',
             NormalizeToken(report.Body.EffectiveDirective),
             NormalizeUrl(report.Body.BlockedUrl, removeQuery: false, removeQueryWhenOriginOnly: true),
             NormalizeUrl(report.Body.DocumentUrl, removeQuery: true, removeQueryWhenOriginOnly: true),
@@ -54,8 +54,8 @@ internal sealed partial class CspReportStorageService(
 
     public static string CanonicalizeJson(JsonElement element)
     {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
+        using MemoryStream stream = new();
+        using (Utf8JsonWriter writer = new(stream))
         {
             WriteCanonicalJson(writer, element);
         }
@@ -65,9 +65,9 @@ internal sealed partial class CspReportStorageService(
 
     public static string CanonicalizeReportBody(BrowserReport report)
     {
-        var element = GetBodyElement(report);
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
+        JsonElement element = GetBodyElement(report);
+        using MemoryStream stream = new();
+        using (Utf8JsonWriter writer = new(stream))
         {
             WriteCanonicalJson(writer, element);
         }
@@ -77,10 +77,10 @@ internal sealed partial class CspReportStorageService(
 
     private async Task StoreCspViolationAsync(CspViolationReport report, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        var fingerprint = CreateCspFingerprint(report);
+        DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
+        string fingerprint = CreateCspFingerprint(report);
 
-        var existing = await context.CspViolationReports
+        CspViolationReportRecord? existing = await context.CspViolationReports
             .SingleOrDefaultAsync(stored => stored.Fingerprint == fingerprint, cancellationToken);
 
         if (existing is not null)
@@ -90,7 +90,8 @@ internal sealed partial class CspReportStorageService(
             return;
         }
 
-        var record = new CspViolationReportRecord
+        CspViolationReportRecord record = new()
+
         {
             Fingerprint = fingerprint,
             EffectiveDirective = TrimToNull(report.Body.EffectiveDirective),
@@ -134,12 +135,12 @@ internal sealed partial class CspReportStorageService(
 
     private async Task StorePayloadReportAsync(BrowserReport report, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow().UtcDateTime;
-        var reportType = TrimToNull(report.Type) ?? "unknown";
-        var payloadJson = CanonicalizeJson(GetPayloadElement(report));
-        var payloadHash = CreatePayloadHash(report);
+        DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
+        string reportType = TrimToNull(report.Type) ?? "unknown";
+        string payloadJson = CanonicalizeJson(GetPayloadElement(report));
+        string payloadHash = CreatePayloadHash(report);
 
-        var existing = await context.BrowserReportPayloads
+        BrowserReportPayloadRecord? existing = await context.BrowserReportPayloads
             .SingleOrDefaultAsync(stored => stored.ReportType == reportType && stored.PayloadHash == payloadHash, cancellationToken);
 
         if (existing is not null)
@@ -149,7 +150,8 @@ internal sealed partial class CspReportStorageService(
             return;
         }
 
-        var record = new BrowserReportPayloadRecord
+        BrowserReportPayloadRecord record = new()
+
         {
             ReportType = reportType,
             PayloadHash = payloadHash,
@@ -215,15 +217,15 @@ internal sealed partial class CspReportStorageService(
             return string.Empty;
         }
 
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri))
+        if (!Uri.TryCreate(value, UriKind.Absolute, out Uri? uri))
         {
-            var fragmentIndex = value.IndexOf('#', StringComparison.Ordinal);
+            int fragmentIndex = value.IndexOf('#', StringComparison.Ordinal);
             if (fragmentIndex >= 0)
             {
                 value = value[..fragmentIndex];
             }
 
-            var queryIndex = value.IndexOf('?', StringComparison.Ordinal);
+            int queryIndex = value.IndexOf('?', StringComparison.Ordinal);
             if (removeQuery && queryIndex >= 0)
             {
                 value = value[..queryIndex];
@@ -232,8 +234,8 @@ internal sealed partial class CspReportStorageService(
             return value.Trim();
         }
 
-        var shouldRemoveQuery = removeQuery || (removeQueryWhenOriginOnly && IsOriginOnly(uri));
-        var builder = new UriBuilder(uri)
+        bool shouldRemoveQuery = removeQuery || (removeQueryWhenOriginOnly && IsOriginOnly(uri));
+        UriBuilder builder = new(uri)
         {
             Scheme = ToLowerInvariant(uri.Scheme),
             Host = ToLowerInvariant(uri.Host),
@@ -261,7 +263,7 @@ internal sealed partial class CspReportStorageService(
 
     private static string Hash(string value)
     {
-        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(value));
+        byte[] bytes = SHA256.HashData(Encoding.UTF8.GetBytes(value));
         return Convert.ToHexString(bytes);
     }
 
@@ -269,7 +271,7 @@ internal sealed partial class CspReportStorageService(
     {
         return string.Create(value.Length, value, static (chars, state) =>
         {
-            for (var i = 0; i < state.Length; i++)
+            for (int i = 0; i < state.Length; i++)
             {
                 chars[i] = char.ToLowerInvariant(state[i]);
             }
@@ -282,7 +284,7 @@ internal sealed partial class CspReportStorageService(
         {
             case JsonValueKind.Object:
                 writer.WriteStartObject();
-                foreach (var property in element.EnumerateObject().OrderBy(property => property.Name, StringComparer.Ordinal))
+                foreach (JsonProperty property in element.EnumerateObject().OrderBy(static property => property.Name, StringComparer.Ordinal))
                 {
                     writer.WritePropertyName(property.Name);
                     WriteCanonicalJson(writer, property.Value);
@@ -293,7 +295,7 @@ internal sealed partial class CspReportStorageService(
 
             case JsonValueKind.Array:
                 writer.WriteStartArray();
-                foreach (var item in element.EnumerateArray())
+                foreach (JsonElement item in element.EnumerateArray())
                 {
                     WriteCanonicalJson(writer, item);
                 }
@@ -317,20 +319,19 @@ internal sealed partial class CspReportStorageService(
                 writer.WriteBooleanValue(false);
                 break;
 
-            default:
+            case JsonValueKind.Null or JsonValueKind.Undefined:
                 writer.WriteNullValue();
                 break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(element), element.ValueKind, "Unsupported JSON value kind.");
         }
     }
 
     private static JsonElement GetPayloadElement(BrowserReport report)
     {
-        if (report is GenericBrowserReport genericReport)
-        {
-            return genericReport.Payload;
-        }
-
-        return JsonSerializer.SerializeToElement(report, report.GetType(), BrowserReportParser.ReportJsonOptions);
+        return report is GenericBrowserReport genericReport
+            ? genericReport.Payload
+            : JsonSerializer.SerializeToElement(report, report.GetType(), BrowserReportParser.ReportJsonOptions);
     }
 
     private static JsonElement GetBodyElement(BrowserReport report)
@@ -349,8 +350,8 @@ internal sealed partial class CspReportStorageService(
 
     private static JsonElement GetBodyElementFromPayload(BrowserReport report)
     {
-        var payload = GetPayloadElement(report);
-        return payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("body", out var body)
+        JsonElement payload = GetPayloadElement(report);
+        return payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("body", out JsonElement body)
             ? body
             : payload;
     }
@@ -361,7 +362,7 @@ internal sealed partial class CspReportStorageService(
         {
             CspViolationReport cspReport => cspReport.UserAgent,
             CrashReport crashReport => crashReport.UserAgent,
-            GenericBrowserReport genericReport when genericReport.Payload.TryGetProperty("user_agent", out var userAgent)
+            GenericBrowserReport genericReport when genericReport.Payload.TryGetProperty("user_agent", out JsonElement userAgent)
                 && userAgent.ValueKind == JsonValueKind.String => userAgent.GetString(),
             _ => null
         };
@@ -400,6 +401,8 @@ internal sealed partial class CspReportStorageService(
                 record.SummaryMessage = TrimToNull(permissionsReport.Body.Message);
                 record.Disposition = TrimToNull(permissionsReport.Body.Disposition);
                 ApplySourceLocation(record, permissionsReport.Body.SourceFile, permissionsReport.Body.LineNumber, permissionsReport.Body.ColumnNumber);
+                break;
+            default:
                 break;
         }
     }

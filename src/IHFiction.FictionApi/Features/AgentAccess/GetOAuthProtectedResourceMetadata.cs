@@ -15,20 +15,20 @@ internal static class GetOAuthProtectedResourceMetadata
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            builder.MapMethods(ProtectedResourcePattern, [HttpMethods.Head], (HttpContext context, IOptions<BaseUrlOptions> options) =>
+            builder.MapMethods(ProtectedResourcePattern, [HttpMethods.Head], static (HttpContext context, IOptions<BaseUrlOptions> options) =>
             {
-                var resource = options.Value.BaseUrl?.ToString().TrimEnd('/') ?? string.Empty;
+                string resource = options.Value.BaseUrl?.ToString().TrimEnd('/') ?? string.Empty;
                 context.Response.Headers.Link = $"<{resource}{ProtectedResourcePattern}>; rel=\"oauth-protected-resource\"";
                 return Results.Ok();
             }).ExcludeFromDescription();
 
-            return builder.MapGet(ProtectedResourcePattern, (
+            return builder.MapGet(ProtectedResourcePattern, static (
                 IOptions<BaseUrlOptions> baseUrl,
                 IOptions<AgentAuthOptions> agentOptions,
                 IConfiguration configuration) =>
             {
-                var resource = baseUrl.Value.BaseUrl?.ToString().TrimEnd('/') ?? "https://api.iheartfiction.net";
-                var agentIssuer = agentOptions.Value.Issuer?.ToString().TrimEnd('/') ?? resource;
+                string resource = baseUrl.Value.BaseUrl?.ToString().TrimEnd('/') ?? "https://api.iheartfiction.net";
+                string agentIssuer = agentOptions.Value.Issuer?.ToString().TrimEnd('/') ?? resource;
                 return Results.Json(new OAuthProtectedResourceMetadata(
                     Resource: resource,
                     AuthorizationServers: [agentIssuer],

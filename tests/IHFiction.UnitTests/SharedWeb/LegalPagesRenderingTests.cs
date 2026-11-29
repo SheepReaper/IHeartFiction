@@ -1,17 +1,20 @@
 using System.Security.Claims;
+
 using FluentAssertions;
+
 using IHFiction.SharedWeb;
 using IHFiction.SharedWeb.Configuration;
 using IHFiction.SharedWeb.Features.AccountManagement;
 using IHFiction.SharedWeb.Features.Legal;
 using IHFiction.SharedWeb.Layout;
 using IHFiction.SharedWeb.Services;
+
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -22,13 +25,13 @@ public sealed class LegalPagesRenderingTests
     [Fact]
     public async Task PrivacyPage_RendersComprehensivePolicyAndDisclosures()
     {
-        var services = CreateServices();
-        await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        IServiceCollection services = CreateServices();
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        await using HtmlRenderer renderer = new(provider, provider.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<Privacy>(ParameterView.Empty);
+            HtmlRootComponent component = await renderer.RenderComponentAsync<Privacy>(ParameterView.Empty);
             return component.ToHtmlString();
         });
 
@@ -48,13 +51,13 @@ public sealed class LegalPagesRenderingTests
     [Fact]
     public async Task TermsPage_RendersAuthorOwnershipAndContentStandards()
     {
-        var services = CreateServices();
-        await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        IServiceCollection services = CreateServices();
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        await using HtmlRenderer renderer = new(provider, provider.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<Terms>(ParameterView.Empty);
+            HtmlRootComponent component = await renderer.RenderComponentAsync<Terms>(ParameterView.Empty);
             return component.ToHtmlString();
         });
 
@@ -72,13 +75,13 @@ public sealed class LegalPagesRenderingTests
     [Fact]
     public async Task AppFooter_RendersGlobalFooterWithPolicyLinks()
     {
-        var services = CreateServices();
-        await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        IServiceCollection services = CreateServices();
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        await using HtmlRenderer renderer = new(provider, provider.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<AppFooter>(ParameterView.Empty);
+            HtmlRootComponent component = await renderer.RenderComponentAsync<AppFooter>(ParameterView.Empty);
             return component.ToHtmlString();
         });
 
@@ -93,13 +96,13 @@ public sealed class LegalPagesRenderingTests
     [Fact]
     public async Task BecomeAuthor_WhenAnonymous_RendersGuidelinesAndLoginCallsToAction()
     {
-        var services = CreateServices();
-        await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        IServiceCollection services = CreateServices();
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        await using HtmlRenderer renderer = new(provider, provider.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<BecomeAuthor>(ParameterView.Empty);
+            HtmlRootComponent component = await renderer.RenderComponentAsync<BecomeAuthor>(ParameterView.Empty);
             return component.ToHtmlString();
         });
 
@@ -114,19 +117,19 @@ public sealed class LegalPagesRenderingTests
     [Fact]
     public async Task BecomeAuthor_WhenAlreadyAuthor_RendersAlreadyRegisteredBanner()
     {
-        var authorClaims = new ClaimsPrincipal(new ClaimsIdentity(
+        ClaimsPrincipal authorClaims = new(new ClaimsIdentity(
         [
             new Claim(ClaimTypes.Name, "testauthor"),
             new Claim(ClaimTypes.Role, "author")
         ], "testauth"));
 
-        var services = CreateServices(authorClaims);
-        await using var provider = services.BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        IServiceCollection services = CreateServices(authorClaims);
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        await using HtmlRenderer renderer = new(provider, provider.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<BecomeAuthor>(ParameterView.Empty);
+            HtmlRootComponent component = await renderer.RenderComponentAsync<BecomeAuthor>(ParameterView.Empty);
             return component.ToHtmlString();
         });
 
@@ -137,8 +140,8 @@ public sealed class LegalPagesRenderingTests
 
     private static IServiceCollection CreateServices(ClaimsPrincipal? principal = null)
     {
-        var builder = WebApplication.CreateBuilder();
-        var services = builder.Services;
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
+        IServiceCollection services = builder.Services;
         services.AddLogging();
         services.AddAuthorizationCore();
         services.AddCascadingAuthenticationState();
@@ -147,12 +150,12 @@ public sealed class LegalPagesRenderingTests
         services.AddSingleton(new MetadataUrlService(Options.Create(new SiteUrlOptions { BaseUrl = new Uri("https://example.test/") })));
         services.AddScoped<LoaderService>();
 
-        var authStateProvider = new TestAuthStateProvider(principal ?? new ClaimsPrincipal(new ClaimsIdentity()));
+        TestAuthStateProvider authStateProvider = new(principal ?? new ClaimsPrincipal(new ClaimsIdentity()));
         services.AddSingleton<AuthenticationStateProvider>(authStateProvider);
 
-        var handler = new StubHandler((req, ct) => new HttpResponseMessage(System.Net.HttpStatusCode.OK));
-        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://api.example.test") };
-        var apiClient = new FictionApiClient(httpClient);
+        StubHandler handler = new(static (req, ct) => new HttpResponseMessage(System.Net.HttpStatusCode.OK));
+        HttpClient httpClient = new(handler) { BaseAddress = new Uri("https://api.example.test") };
+        FictionApiClient apiClient = new(httpClient);
         services.AddSingleton(new AccountService(apiClient));
 
         return services;
@@ -160,18 +163,28 @@ public sealed class LegalPagesRenderingTests
 
     private sealed class TestNavigation : NavigationManager
     {
-        public TestNavigation() => Initialize("https://example.test/", "https://example.test/");
+        public TestNavigation()
+        {
+            Initialize("https://example.test/", "https://example.test/");
+        }
+
     }
 
     private sealed class TestAuthStateProvider(ClaimsPrincipal principal) : AuthenticationStateProvider
     {
-        public override Task<AuthenticationState> GetAuthenticationStateAsync() =>
-            Task.FromResult(new AuthenticationState(principal));
+        public override Task<AuthenticationState> GetAuthenticationStateAsync()
+        {
+            return Task.FromResult(new AuthenticationState(principal));
+        }
+
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> handler) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(handler(request, cancellationToken));
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(handler(request, cancellationToken));
+        }
+
     }
 }

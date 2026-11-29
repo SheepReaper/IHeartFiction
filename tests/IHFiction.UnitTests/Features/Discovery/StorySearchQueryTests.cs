@@ -25,7 +25,7 @@ public sealed class StorySearchQueryTests
     [InlineData("   ")]
     public void AddCanonical_OmitsEmptySearch(string? search)
     {
-        var query = new Dictionary<string, string?>();
+        Dictionary<string, string?> query = [];
 
         StorySearchQuery.AddCanonical(query, search);
 
@@ -35,10 +35,10 @@ public sealed class StorySearchQueryTests
     [Fact]
     public void AddCanonical_ProducesEncodedQParameter()
     {
-        var query = new Dictionary<string, string?>();
+        Dictionary<string, string?> query = [];
         StorySearchQuery.AddCanonical(query, "ghost story & sequel");
 
-        var url = QueryHelpers.AddQueryString("/stories", query);
+        string url = QueryHelpers.AddQueryString("/stories", query);
 
         url.Should().Be("/stories?q=ghost%20story%20%26%20sequel");
     }

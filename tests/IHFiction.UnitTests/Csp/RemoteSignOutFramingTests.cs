@@ -28,7 +28,7 @@ public sealed class RemoteSignOutFramingTests
     public async Task OnlyConfiguredRemoteSignOut_AllowsIdentityProviderFraming(
         string remoteSignOutPath, string requestPath, string method, bool allowsIdentityProvider)
     {
-        var builder = WebApplication.CreateBuilder();
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Configuration["AllowedHosts"] = "*";
         builder.Configuration["OidcAuthority"] = "https://auth.example.test:8443/realms/fiction";
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -45,7 +45,7 @@ public sealed class RemoteSignOutFramingTests
                 o.RemoteSignOutPath = remoteSignOutPath;
             });
 
-        await using var app = builder.Build();
+        await using WebApplication app = builder.Build();
         app.UsePathBase("/base");
         app.Use((context, next) =>
         {
@@ -56,16 +56,16 @@ public sealed class RemoteSignOutFramingTests
         app.UseCsp();
         app.UseAuthentication();
         app.Run(context => context.Response.WriteAsync("ordinary page"));
-        var cancellationToken = TestContext.Current.CancellationToken;
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await app.StartAsync(cancellationToken);
-        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
-        using var client = new HttpClient { BaseAddress = new Uri(address) };
-        using var request = new HttpRequestMessage(new HttpMethod(method), requestPath);
-        using var response = await client.SendAsync(request, cancellationToken);
+        string address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        using HttpClient client = new() { BaseAddress = new Uri(address) };
+        using HttpRequestMessage request = new(new HttpMethod(method), requestPath);
+        using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
 
         Assert.True(response.IsSuccessStatusCode);
-        var policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
-        var ancestors = policy.Split(';').Single(d => d.TrimStart().StartsWith("frame-ancestors ", StringComparison.Ordinal)).Trim();
+        string policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+        string ancestors = policy.Split(';').Single(d => d.TrimStart().StartsWith("frame-ancestors ", StringComparison.Ordinal)).Trim();
         Assert.Equal(allowsIdentityProvider
             ? "frame-ancestors 'self' https://auth.example.test:8443"
             : "frame-ancestors 'self'", ancestors);

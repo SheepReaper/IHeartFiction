@@ -1,14 +1,15 @@
 using System.Reflection;
 using System.Security.Cryptography;
 
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
+
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
-using DotNet.Testcontainers.Builders;
-using DotNet.Testcontainers.Containers;
-
+using MongoDB.Bson;
 using MongoDB.Driver;
 
 using Npgsql;
@@ -22,10 +23,10 @@ namespace IHFiction.IntegrationTests;
 
 public sealed class IntegrationTestWebAppFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    const string PgContainerName = "ihfiction-postgres-tests";
-    const string MongoContainerName = "ihfiction-mongo-tests";
-    const string RedisContainerName = "ihfiction-redis-tests";
-    const ushort RedisPort = 6379;
+    private const string PgContainerName = "ihfiction-postgres-tests";
+    private const string MongoContainerName = "ihfiction-mongo-tests";
+    private const string RedisContainerName = "ihfiction-redis-tests";
+    private const ushort RedisPort = 6379;
     private static readonly string AgentSigningKeyPem = CreateAgentSigningKey();
     private readonly PostgreSqlContainer _pgContainer = new PostgreSqlBuilder("library/postgres:17.4")
         .WithDatabase("fiction-db")
@@ -48,7 +49,11 @@ public sealed class IntegrationTestWebAppFactory : WebApplicationFactory<Program
 
     public string PostgreSqlConnectionString => _pgContainer.GetConnectionString();
 
-    public NpgsqlConnectionStringBuilder GetNpgsqlConnectionStringBuilder() => new(_pgContainer.GetConnectionString());
+    public NpgsqlConnectionStringBuilder GetNpgsqlConnectionStringBuilder()
+    {
+        return [with(_pgContainer.GetConnectionString())];
+    }
+
 
     async ValueTask IAsyncLifetime.InitializeAsync()
     {
@@ -60,26 +65,26 @@ public sealed class IntegrationTestWebAppFactory : WebApplicationFactory<Program
 
     private async Task CleanupLeftoverTestDatabasesAsync()
     {
-        var connectionProvider = new PgsqlConnectionStringProvider(_pgContainer.GetConnectionString());
-        var masterConnectionString = new NpgsqlConnectionStringBuilder(_pgContainer.GetConnectionString())
+        PgsqlConnectionStringProvider connectionProvider = new(_pgContainer.GetConnectionString());
+        string masterConnectionString = new NpgsqlConnectionStringBuilder(_pgContainer.GetConnectionString())
         {
             Database = "postgres",
             Pooling = false
         }.ToString();
 
-        await using var connection = new NpgsqlConnection(masterConnectionString);
+        await using NpgsqlConnection connection = new(masterConnectionString);
         await connection.OpenAsync(TestContext.Current.CancellationToken);
 
         // Find all test databases (those starting with "test_")
-        var findTestDbsSql = """
+        string findTestDbsSql = """
             SELECT datname FROM pg_database
             WHERE datname LIKE 'test_%' AND datistemplate = false;
             """;
 
-        await using var command = new NpgsqlCommand(findTestDbsSql, connection);
-        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        await using NpgsqlCommand command = new(findTestDbsSql, connection);
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
 
-        var testDatabases = new List<string>();
+        List<string> testDatabases = [];
         while (await reader.ReadAsync(TestContext.Current.CancellationToken))
         {
             testDatabases.Add(reader.GetString(0));
@@ -87,17 +92,17 @@ public sealed class IntegrationTestWebAppFactory : WebApplicationFactory<Program
         await reader.CloseAsync();
 
         // Clean up each test database
-        foreach (var dbName in testDatabases)
+        foreach (string dbName in testDatabases)
         {
             await connectionProvider.CleanupDatabaseAsync(dbName, TestContext.Current.CancellationToken);
         }
 
         // Do the same for mongo
-        var mongoClient = new MongoClient(_mongoContainer.GetConnectionString());
-        var mongoDatabases = await mongoClient.ListDatabasesAsync(TestContext.Current.CancellationToken);
-        foreach (var db in await mongoDatabases.ToListAsync(TestContext.Current.CancellationToken))
+        MongoClient mongoClient = new(_mongoContainer.GetConnectionString());
+        IAsyncCursor<BsonDocument> mongoDatabases = await mongoClient.ListDatabasesAsync(TestContext.Current.CancellationToken);
+        foreach (BsonDocument? db in await mongoDatabases.ToListAsync(TestContext.Current.CancellationToken))
         {
-            var databaseName = db["name"].AsString;
+            string databaseName = db["name"].AsString;
             if (databaseName.StartsWith("test_"))
             {
                 await mongoClient.DropDatabaseAsync(databaseName, TestContext.Current.CancellationToken);
@@ -129,7 +134,7 @@ public sealed class IntegrationTestWebAppFactory : WebApplicationFactory<Program
             services.AddSingleton(TimeProvider.System);
             services.AddSingleton(new PgsqlConnectionStringProvider(_pgContainer.GetConnectionString()));
 
-            var configureServiceTypes = Assembly
+            IEnumerable<TypeInfo> configureServiceTypes = Assembly
                 .GetExecutingAssembly()
                 .DefinedTypes
                 .Where(t => t is { IsAbstract: false, IsInterface: false })
@@ -138,7 +143,7 @@ public sealed class IntegrationTestWebAppFactory : WebApplicationFactory<Program
                              i.GetGenericTypeDefinition() == typeof(IConfigureServices<>) &&
                              i.GetGenericArguments()[0] == t.AsType()));
 
-            foreach (var type in configureServiceTypes)
+            foreach (TypeInfo? type in configureServiceTypes)
             {
                 type.AsType().GetMethod(nameof(IConfigureServices<>.ConfigureServices))?.Invoke(null, [services]);
             }
@@ -147,7 +152,7 @@ public sealed class IntegrationTestWebAppFactory : WebApplicationFactory<Program
 
     private static string CreateAgentSigningKey()
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         return key.ExportECPrivateKeyPem();
     }
 }

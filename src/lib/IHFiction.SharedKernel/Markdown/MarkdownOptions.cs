@@ -23,8 +23,9 @@ public sealed class MarkdownOptions
     /// <summary>
     /// List of allowed domains for remote images
     /// </summary>
-    public HashSet<string> AllowedImageDomains { get; } = new(StringComparer.OrdinalIgnoreCase)
-    {
+    public HashSet<string> AllowedImageDomains { get; } =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         // Popular image hosting services
         "imgur.com",
         "i.imgur.com",
@@ -67,12 +68,12 @@ public sealed class MarkdownOptions
         "cdn-images-1.medium.com",
         "substackcdn.com",
         "substack.com"
-    };
+    ];
 
     /// <summary>
     /// List of allowed domains for links (empty means all HTTPS links allowed)
     /// </summary>
-    public HashSet<string> AllowedLinkDomains { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> AllowedLinkDomains { get; } = [with(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>
     /// Whether to allow all HTTPS links (default: true)

@@ -37,7 +37,7 @@ public sealed class NoHarmfulContentAttribute : ValidationAttribute
             return new ValidationResult("Value must be a string.");
         }
 
-        var trimmedValue = stringValue.Trim();
+        string trimmedValue = stringValue.Trim();
         if (string.IsNullOrEmpty(trimmedValue))
         {
             return ValidationResult.Success;
@@ -46,7 +46,7 @@ public sealed class NoHarmfulContentAttribute : ValidationAttribute
         // Check for potentially harmful content (XSS patterns)
         if (ValidationRegexPatterns.HarmfulContent().IsMatch(trimmedValue))
         {
-            var memberName = validationContext.MemberName ?? "field";
+            string memberName = validationContext.MemberName ?? "field";
             return new ValidationResult(
                 FormatErrorMessage(memberName),
                 validationContext.MemberName != null ? [validationContext.MemberName] : null);

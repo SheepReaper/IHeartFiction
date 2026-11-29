@@ -1,11 +1,11 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Security.Claims;
 
 using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Features.AccountManagement;
+using IHFiction.SharedKernel.Infrastructure;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,14 +31,14 @@ public class UpdateAuthorProfileIntegrationTests : BaseIntegrationTest, IConfigu
     public async Task UpdateAuthorProfile_WithValidRequest_UpdatesDatabase()
     {
         // Arrange
-        var testUserId = Guid.NewGuid();
-        var testAuthor = await CreateTestAuthorAsync(testUserId, "Test Author", "Original bio content for testing.");
+        Guid testUserId = Guid.NewGuid();
+        Author testAuthor = await CreateTestAuthorAsync(testUserId, "Test Author", "Original bio content for testing.");
 
-        var updateRequest = new UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody(
+        UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody updateRequest = new(
             "Updated bio with new content that meets all validation requirements."
         );
 
-        var claims = new ClaimsPrincipal(new ClaimsIdentity([
+        ClaimsPrincipal claims = new(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, testUserId.ToString()),
             new Claim(ClaimTypes.Name, "testuser")
         ], "test"));
@@ -47,20 +47,20 @@ public class UpdateAuthorProfileIntegrationTests : BaseIntegrationTest, IConfigu
         await Task.Delay(10, TestContext.Current.CancellationToken);
 
         // Act
-        var userService = new UserService(_dbContext);
-        var authService = new AuthorizationService(_dbContext, userService);
-        var useCase = new UpdateOwnAuthorProfile(_dbContext, authService);
-        var result = await useCase.HandleAsync(updateRequest, claims, TestContext.Current.CancellationToken);
+        UserService userService = new(_dbContext);
+        AuthorizationService authService = new(_dbContext, userService);
+        UpdateOwnAuthorProfile useCase = new(_dbContext, authService);
+        Result<UpdateOwnAuthorProfile.UpdateOwnAuthorProfileResponse> result = await useCase.HandleAsync(updateRequest, claims, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, $"Expected success but got error: {result.DomainError}");
         // if (!result.IsSuccess)
         // {
         // }
-        Assert.Equal("Updated bio with new content that meets all validation requirements.", ((dynamic)result.Value!).Profile.Bio);
+        Assert.Equal("Updated bio with new content that meets all validation requirements.", ((dynamic)result.Value).Profile.Bio);
 
         // Verify database was updated - just use the same context since the issue is not caching
-        var updatedAuthor = await _dbContext.Authors
+        Author updatedAuthor = await _dbContext.Authors
             .Include(a => a.Profile)
             .FirstAsync(a => a.UserId == testUserId, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -74,12 +74,12 @@ public class UpdateAuthorProfileIntegrationTests : BaseIntegrationTest, IConfigu
     public async Task UpdateAuthorProfile_WithUnauthorizedUser_Returns401()
     {
         // Arrange
-        var updateRequest = new UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody(
+        UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody updateRequest = new(
             "This should not be allowed without authentication."
         );
 
         // Act - No authentication headers
-        var response = await _client.PutAsJsonAsync("/me/author", updateRequest, cancellationToken: TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await _client.PutAsJsonAsync("/me/author", updateRequest, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -89,22 +89,22 @@ public class UpdateAuthorProfileIntegrationTests : BaseIntegrationTest, IConfigu
     public async Task UpdateAuthorProfile_WithNonExistentUser_ReturnsNotFound()
     {
         // Arrange
-        var nonExistentUserId = Guid.NewGuid();
-        var updateRequest = new UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody(
+        Guid nonExistentUserId = Guid.NewGuid();
+        UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody updateRequest = new(
             "This user does not exist in the system."
         );
 
-        var claims = new ClaimsPrincipal(new ClaimsIdentity([
+        ClaimsPrincipal claims = new(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, nonExistentUserId.ToString()),
             new Claim(ClaimTypes.Name, "nonexistentuser")
         ], "test"));
 
         // Act
-        var userService = new UserService(_dbContext);
-        var authService = new AuthorizationService(_dbContext, userService);
-        var useCase = new UpdateOwnAuthorProfile(_dbContext, authService);
+        UserService userService = new(_dbContext);
+        AuthorizationService authService = new(_dbContext, userService);
+        UpdateOwnAuthorProfile useCase = new(_dbContext, authService);
 
-        var result = await useCase.HandleAsync(updateRequest, claims, TestContext.Current.CancellationToken);
+        Result<UpdateOwnAuthorProfile.UpdateOwnAuthorProfileResponse> result = await useCase.HandleAsync(updateRequest, claims, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsFailure);
@@ -115,30 +115,30 @@ public class UpdateAuthorProfileIntegrationTests : BaseIntegrationTest, IConfigu
     public async Task UpdateAuthorProfile_WithNullBio_ClearsExistingBio()
     {
         // Arrange
-        var testUserId = Guid.NewGuid();
+        Guid testUserId = Guid.NewGuid();
         await CreateTestAuthorAsync(testUserId, "Test Author", "Original bio to be cleared.");
 
-        var updateRequest = new UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody(null);
+        UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody updateRequest = new(null);
 
-        var claims = new ClaimsPrincipal(new ClaimsIdentity([
+        ClaimsPrincipal claims = new(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, testUserId.ToString()),
             new Claim(ClaimTypes.Name, "testuser")
         ], "test"));
 
         // Act
-        var userService = new UserService(_dbContext);
-        var authService = new AuthorizationService(_dbContext, userService);
-        var useCase = new UpdateOwnAuthorProfile(_dbContext, authService);
+        UserService userService = new(_dbContext);
+        AuthorizationService authService = new(_dbContext, userService);
+        UpdateOwnAuthorProfile useCase = new(_dbContext, authService);
 
-        var result = await useCase.HandleAsync(updateRequest, claims, TestContext.Current.CancellationToken);
+        Result<UpdateOwnAuthorProfile.UpdateOwnAuthorProfileResponse> result = await useCase.HandleAsync(updateRequest, claims, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
-        Assert.Null(((dynamic)result.Value!).Profile.Bio);
+        Assert.Null(((dynamic)result.Value).Profile.Bio);
 
         // Verify in database
         // using var verificationContext = _scope.ServiceProvider.GetKeyedService<FictionDbContext>(nameof(UpdateAuthorProfileIntegrationTests)) ?? throw new Exception("DbContext not found");
-        var updatedAuthor = await _dbContext.Authors
+        Author updatedAuthor = await _dbContext.Authors
             .Include(a => a.Profile)
             .AsNoTracking()
             .FirstAsync(a => a.UserId == testUserId, cancellationToken: TestContext.Current.CancellationToken);
@@ -150,10 +150,10 @@ public class UpdateAuthorProfileIntegrationTests : BaseIntegrationTest, IConfigu
     public async Task UpdateAuthorProfile_WithMarkdownContent_PreservesFormatting()
     {
         // Arrange
-        var testUserId = Guid.NewGuid();
+        Guid testUserId = Guid.NewGuid();
         await CreateTestAuthorAsync(testUserId, "Test Author", "Original bio content.");
 
-        var markdownBio = @"# About Me
+        string markdownBio = @"# About Me
 
 I'm a **fantasy writer** who loves creating *magical worlds*.
 
@@ -164,25 +164,25 @@ I'm a **fantasy writer** who loves creating *magical worlds*.
 
 Visit my [website](https://example.com) for more info!";
 
-        var updateRequest = new UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody(markdownBio);
+        UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody updateRequest = new(markdownBio);
 
-        var claims = new ClaimsPrincipal(new ClaimsIdentity([
+        ClaimsPrincipal claims = new(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, testUserId.ToString()),
             new Claim(ClaimTypes.Name, "testuser")
         ], "test"));
 
         // Act
-        var userService = new UserService(_dbContext);
-        var authService = new AuthorizationService(_dbContext, userService);
-        var useCase = new UpdateOwnAuthorProfile(_dbContext, authService);
+        UserService userService = new(_dbContext);
+        AuthorizationService authService = new(_dbContext, userService);
+        UpdateOwnAuthorProfile useCase = new(_dbContext, authService);
 
-        var result = await useCase.HandleAsync(updateRequest, claims, TestContext.Current.CancellationToken);
+        Result<UpdateOwnAuthorProfile.UpdateOwnAuthorProfileResponse> result = await useCase.HandleAsync(updateRequest, claims, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
-        Assert.Contains("**fantasy writer**", ((dynamic)result.Value!).Profile.Bio);
-        Assert.Contains("*magical worlds*", ((dynamic)result.Value!).Profile.Bio);
-        Assert.Contains("[website](https://example.com)", ((dynamic)result.Value!).Profile.Bio);
+        Assert.Contains("**fantasy writer**", ((dynamic)result.Value).Profile.Bio);
+        Assert.Contains("*magical worlds*", ((dynamic)result.Value).Profile.Bio);
+        Assert.Contains("[website](https://example.com)", ((dynamic)result.Value).Profile.Bio);
     }
 
     [Fact]
@@ -192,20 +192,20 @@ Visit my [website](https://example.com) for more info!";
         // and that the AsNoTracking() issue has been resolved
 
         // Arrange
-        var testUserId = Guid.NewGuid();
+        Guid testUserId = Guid.NewGuid();
         await CreateTestAuthorAsync(testUserId, "Test Author", "Original bio content.");
 
         // Act - Get the author through the UserService (which previously had AsNoTracking)
-        var userService = new UserService(_dbContext);
+        UserService userService = new(_dbContext);
 
-        var claims = new ClaimsPrincipal(new ClaimsIdentity([
+        ClaimsPrincipal claims = new(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, testUserId.ToString())
         ], "test"));
 
-        var authorResult = await userService.GetAuthorAsync(claims, TestContext.Current.CancellationToken);
+        Result<Author> authorResult = await userService.GetAuthorAsync(claims, TestContext.Current.CancellationToken);
         Assert.True(authorResult.IsSuccess);
 
-        var author = authorResult.Value;
+        Author author = authorResult.Value;
 
         // Modify the author's bio
         author.Profile.Bio = "Modified bio through entity tracking.";
@@ -215,7 +215,7 @@ Visit my [website](https://example.com) for more info!";
 
         // Assert - Verify the change was persisted
         // using var freshDbContext = _scope.ServiceProvider.GetKeyedService<FictionDbContext>(nameof(UpdateAuthorProfileIntegrationTests)) ?? throw new Exception("DbContext not found");
-        var persistedAuthor = await _dbContext.Authors
+        Author persistedAuthor = await _dbContext.Authors
             .Include(a => a.Profile)
             .AsNoTracking()
             .FirstAsync(a => a.UserId == testUserId, cancellationToken: TestContext.Current.CancellationToken);
@@ -227,14 +227,14 @@ Visit my [website](https://example.com) for more info!";
     public async Task UpdateAuthorProfile_ResponseStructure_IsCorrect()
     {
         // Arrange
-        var testUserId = Guid.NewGuid();
-        var originalAuthor = await CreateTestAuthorAsync(testUserId, "Test Author", "Original bio.");
+        Guid testUserId = Guid.NewGuid();
+        Author originalAuthor = await CreateTestAuthorAsync(testUserId, "Test Author", "Original bio.");
 
-        var updateRequest = new UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody(
+        UpdateOwnAuthorProfile.UpdateOwnAuthorProfileBody updateRequest = new(
             "Updated bio for response structure test."
         );
 
-        var claims = new ClaimsPrincipal(new ClaimsIdentity([
+        ClaimsPrincipal claims = new(new ClaimsIdentity([
             new Claim(ClaimTypes.NameIdentifier, testUserId.ToString()),
             new Claim(ClaimTypes.Name, "testuser")
         ], "test"));
@@ -243,16 +243,16 @@ Visit my [website](https://example.com) for more info!";
         await Task.Delay(10, TestContext.Current.CancellationToken);
 
         // Act
-        var userService = new UserService(_dbContext);
-        var authService = new AuthorizationService(_dbContext, userService);
-        var useCase = new UpdateOwnAuthorProfile(_dbContext, authService);
+        UserService userService = new(_dbContext);
+        AuthorizationService authService = new(_dbContext, userService);
+        UpdateOwnAuthorProfile useCase = new(_dbContext, authService);
 
-        var result = await useCase.HandleAsync(updateRequest, claims, TestContext.Current.CancellationToken);
+        Result<UpdateOwnAuthorProfile.UpdateOwnAuthorProfileResponse> result = await useCase.HandleAsync(updateRequest, claims, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess, $"UpdateAuthorProfile failed: {(result.IsFailure ? result.DomainError.Description : "Unknown error")}");
 
-        var response = result.Value;
+        UpdateOwnAuthorProfile.UpdateOwnAuthorProfileResponse response = result.Value;
         Assert.Equal(originalAuthor.Id, ((dynamic)response).Id);
         Assert.Equal(originalAuthor.UserId, ((dynamic)response).UserId);
         Assert.Equal(originalAuthor.Name, ((dynamic)response).Name);
@@ -267,7 +267,8 @@ Visit my [website](https://example.com) for more info!";
 
     private async Task<Author> CreateTestAuthorAsync(Guid userId, string name, string bio)
     {
-        var author = new Author
+        Author author = new()
+
         {
             UserId = userId,
             Name = name,

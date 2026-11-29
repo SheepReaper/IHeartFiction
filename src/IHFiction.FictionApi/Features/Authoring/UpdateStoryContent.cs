@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
@@ -99,13 +100,17 @@ internal sealed class UpdateStoryContent(
         CancellationToken cancellationToken = default)
     {
         // Get the current author
-        var authorResult = await userService.GetAuthorAsync(claimsPrincipal, cancellationToken);
-        if (authorResult.IsFailure) return Errors.AuthorNotFound;
+        Result<Author> authorResult = await userService.GetAuthorAsync(claimsPrincipal, cancellationToken);
+        if (authorResult.IsFailure)
+        {
+            return Errors.AuthorNotFound;
+        }
 
-        var author = authorResult.Value;
+
+        Author author = authorResult.Value;
 
         // Get the story with related data
-        var story = await context.Stories
+        Story? story = await context.Stories
             .Include(s => s.Owner)
             .Include(s => s.Authors)
             .Include(s => s.Chapters)
@@ -113,45 +118,64 @@ internal sealed class UpdateStoryContent(
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 
         if (story is null)
+        {
+
             return Errors.StoryNotFound;
+        }
 
         // Check authorization - user must be owner or collaborating author
-        var isOwner = story.OwnerId == author.Id;
-        var isCollaborator = story.Authors.Any(a => a.Id == author.Id);
+
+        bool isOwner = story.OwnerId == author.Id;
+        bool isCollaborator = story.Authors.Any(a => a.Id == author.Id);
 
         if (!isOwner && !isCollaborator)
+        {
+
             return Errors.NotAuthorized;
+        }
 
         // Validate story structure - stories with chapters or books cannot have direct content
+
         if (story.HasChapters || story.HasBooks)
+        {
+
             return Errors.InvalidStoryStructure;
+        }
 
         // Sanitize input using markdown-aware sanitization
-        var options = markdownOptions.Value;
-        var isDevelopment = environment.IsDevelopment();
 
-        var sanitizedContent = MarkdownSanitizer.SanitizeContent(body.Content!, options, isDevelopment);
-        var sanitizedNote1 = MarkdownSanitizer.SanitizeNote(body.Note1, options, isDevelopment);
-        var sanitizedNote2 = MarkdownSanitizer.SanitizeNote(body.Note2, options, isDevelopment);
+        MarkdownOptions options = markdownOptions.Value;
+        bool isDevelopment = environment.IsDevelopment();
+
+        string sanitizedContent = MarkdownSanitizer.SanitizeContent(body.Content, options, isDevelopment);
+        string? sanitizedNote1 = MarkdownSanitizer.SanitizeNote(body.Note1, options, isDevelopment);
+        string? sanitizedNote2 = MarkdownSanitizer.SanitizeNote(body.Note2, options, isDevelopment);
 
         // TODO: This needs a strategy to handle the multi-context transactions
         try
         {
-            var now = dateTimeProvider.GetUtcNow().UtcDateTime;
+            DateTime now = dateTimeProvider.GetUtcNow().UtcDateTime;
 
             if (story.WorkBodyId == null || story.WorkBodyId == ObjectId.Empty)
+            {
                 story.WorkBodyId = ObjectId.GenerateNewId();
+            }
 
-            var r = await workBodies.UpdateOneAsync(wb => wb.Id == story.WorkBodyId, Builders<WorkBody>.Update
+
+            UpdateResult r = await workBodies.UpdateOneAsync(wb => wb.Id == story.WorkBodyId, Builders<WorkBody>.Update
                 .Set(wb => wb.Content, sanitizedContent)
                 .Set(wb => wb.Note1, sanitizedNote1)
                 .Set(wb => wb.Note2, sanitizedNote2)
                 .Set(wb => wb.UpdatedAt, now), new UpdateOptions { IsUpsert = true }, cancellationToken: cancellationToken);
 
             if (!r.IsAcknowledged)
+            {
+
                 throw new DbUpdateException("Failed to update story content in the database.");
+            }
 
             // Save changes to both databases
+
             await context.SaveChangesAsync(cancellationToken);
 
             return new UpdateStoryContentResponse(
@@ -181,7 +205,7 @@ internal sealed class UpdateStoryContent(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPut("stories/{id:ulid}/content", async (
+            return builder.MapPut("stories/{id:ulid}/content", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] UpdateStoryContentQuery query,
                 [FromBody] UpdateStoryContentBody body,
@@ -190,7 +214,7 @@ internal sealed class UpdateStoryContent(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
+                Result<UpdateStoryContentResponse> result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetOwnStoryContent.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])

@@ -1,6 +1,9 @@
 {
     "postman.settings.dotenv-detection-notification-visibility": false,
     "dotnet.defaultSolution": "IHFiction.slnx",
+    "dotnet.preferCSharpExtension": true,
+    "dotnet.backgroundAnalysis.analyzerDiagnosticsScope": "fullSolution",
+    "dotnet.backgroundAnalysis.compilerDiagnosticsScope": "fullSolution",
     "chat.tools.terminal.autoApprove": {
         "dotnet outdated": true
     }

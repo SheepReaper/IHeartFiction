@@ -11,7 +11,7 @@ public sealed class TagRouteSpecTests
     [InlineData("harry_potter", 1)]
     public void TryParse_ValidSpecifications_ReturnsTokens(string input, int count)
     {
-        Assert.True(TagRouteSpec.TryParse(input, out var tokens, out var error));
+        Assert.True(TagRouteSpec.TryParse(input, out IReadOnlyList<TagRouteToken>? tokens, out TagRouteSpecError error));
         Assert.Equal(TagRouteSpecError.None, error);
         Assert.Equal(count, tokens.Count);
     }
@@ -25,7 +25,7 @@ public sealed class TagRouteSpecTests
     [InlineData("genre:fantasy,", TagRouteSpecError.InvalidFormat)]
     public void TryParse_InvalidSpecifications_ReturnsActionableError(string input, TagRouteSpecError expected)
     {
-        Assert.False(TagRouteSpec.TryParse(input, out var tokens, out var error));
+        Assert.False(TagRouteSpec.TryParse(input, out IReadOnlyList<TagRouteToken>? tokens, out TagRouteSpecError error));
         Assert.Empty(tokens);
         Assert.Equal(expected, error);
     }
@@ -33,7 +33,7 @@ public sealed class TagRouteSpecTests
     [Fact]
     public void TryParse_OverLengthSpecification_IsRejected()
     {
-        Assert.False(TagRouteSpec.TryParse(new string('a', TagRouteSpec.MaxLength + 1), out _, out var error));
+        Assert.False(TagRouteSpec.TryParse(new string('a', TagRouteSpec.MaxLength + 1), out _, out TagRouteSpecError error));
         Assert.Equal(TagRouteSpecError.TooLong, error);
     }
 
@@ -50,7 +50,7 @@ public sealed class TagRouteSpecTests
     [Fact]
     public void CreateRouteToken_UsesDisplayValuesForAsciiTag()
     {
-        var routeToken = TagRouteSpec.CreateRouteToken(
+        string routeToken = TagRouteSpec.CreateRouteToken(
             Ulid.Parse("01M3QDT1KS6Z4DWG0ATBD7Q4NF"),
             "Character",
             "Main",
@@ -62,9 +62,9 @@ public sealed class TagRouteSpecTests
     [Fact]
     public void CreateRouteToken_UsesStableIdForNonAsciiTag()
     {
-        var id = Ulid.Parse("01M3QDT1KS6Z4DWG0ATBD7Q4NF");
+        Ulid id = Ulid.Parse("01M3QDT1KS6Z4DWG0ATBD7Q4NF");
 
-        var routeToken = TagRouteSpec.CreateRouteToken(id, "fandom", null, "Pokémon");
+        string routeToken = TagRouteSpec.CreateRouteToken(id, "fandom", null, "Pokémon");
 
         Assert.Equal($"id:{id.ToString().ToLowerInvariant()}", routeToken);
     }
@@ -72,7 +72,7 @@ public sealed class TagRouteSpecTests
     [Fact]
     public void BuildCanonicalSpec_SortsAndDeduplicatesUnorderedTags()
     {
-        var canonical = TagRouteSpec.BuildCanonicalSpec([
+        string canonical = TagRouteSpec.BuildCanonicalSpec([
             "universe:kantai-collection",
             "genre:science-fiction",
             "universe:kantai-collection"

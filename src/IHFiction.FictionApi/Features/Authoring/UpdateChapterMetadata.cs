@@ -3,6 +3,7 @@ using System.Net.Mime;
 using System.Security.Claims;
 
 using IHFiction.Data.Contexts;
+using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Infrastructure;
@@ -63,27 +64,29 @@ internal sealed class UpdateChapterMetadata(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var authResult = await authorizationService.AuthorizeChapterAccessAsync(id, claimsPrincipal, StoryAccessLevel.Edit, cancellationToken: cancellationToken);
-        if (authResult.IsFailure) return authResult.DomainError;
+        Result<ChapterAuthorizationResult> authResult = await authorizationService.AuthorizeChapterAccessAsync(id, claimsPrincipal, StoryAccessLevel.Edit, cancellationToken: cancellationToken);
+        if (authResult.IsFailure)
+        {
+            return authResult.DomainError;
+        }
 
-        var chapter = authResult.Value.Chapter;
 
-        var sanitizedTitle = InputSanitizationService.SanitizeTitle(body.Title);
+        Chapter chapter = authResult.Value.Chapter;
+
+        string sanitizedTitle = InputSanitizationService.SanitizeTitle(body.Title);
 
         if (chapter.Title != sanitizedTitle)
         {
-            bool titleExists;
-            if (chapter.BookId.HasValue)
-            {
-                titleExists = await context.Chapters.AnyAsync(c => c.BookId == chapter.BookId && c.Title == sanitizedTitle && c.Id != id, cancellationToken);
-            }
-            else
-            {
-                titleExists = await context.Chapters.AnyAsync(c => c.StoryId == chapter.StoryId && c.BookId == null && c.Title == sanitizedTitle && c.Id != id, cancellationToken);
-            }
+            bool titleExists = chapter.BookId.HasValue
+                ? await context.Chapters.AnyAsync(c => c.BookId == chapter.BookId && c.Title == sanitizedTitle && c.Id != id, cancellationToken)
+                : await context.Chapters.AnyAsync(c => c.StoryId == chapter.StoryId && c.BookId == null && c.Title == sanitizedTitle && c.Id != id, cancellationToken);
 
             if (titleExists)
+            {
+
                 return Errors.TitleExists;
+            }
+
         }
 
         chapter.Title = sanitizedTitle;
@@ -114,7 +117,7 @@ internal sealed class UpdateChapterMetadata(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPut("chapters/{id:ulid}", async (
+            return builder.MapPut("chapters/{id:ulid}", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] UpdateChapterMetadataQuery query,
                 [FromBody] UpdateChapterMetadataBody body,
@@ -123,7 +126,7 @@ internal sealed class UpdateChapterMetadata(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
+                Result<UpdateChapterMetadataResponse> result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetOwnChapterContent.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])

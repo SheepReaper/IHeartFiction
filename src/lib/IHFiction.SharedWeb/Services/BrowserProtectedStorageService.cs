@@ -1,6 +1,7 @@
+using System.Security.Cryptography;
+
 using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
 using Microsoft.JSInterop;
-using System.Security.Cryptography;
 
 namespace IHFiction.SharedWeb.Services;
 
@@ -18,7 +19,7 @@ public sealed class BrowserProtectedStorageService(ProtectedLocalStorage storage
     {
         try
         {
-            var result = await storage.GetAsync<T>(key);
+            ProtectedBrowserStorageResult<T> result = await storage.GetAsync<T>(key);
             return result.Success ? result.Value : default;
         }
         catch (InvalidOperationException)

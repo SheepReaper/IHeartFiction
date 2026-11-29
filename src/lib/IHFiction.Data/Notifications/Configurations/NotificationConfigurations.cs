@@ -1,7 +1,7 @@
+using IHFiction.Data.Notifications.Domain;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-
-using IHFiction.Data.Notifications.Domain;
 
 namespace IHFiction.Data.Notifications.Configurations;
 
@@ -11,61 +11,61 @@ internal sealed class NotificationRecordConfiguration : IEntityTypeConfiguration
     {
         builder.ToTable("notifications");
 
-        builder.HasQueryFilter(notification =>
+        builder.HasQueryFilter(static notification =>
             notification.Author.DeletedAt == null);
 
-        builder.Property(notification => notification.NotificationKey)
+        builder.Property(static notification => notification.NotificationKey)
             .HasColumnName("notification_key")
             .HasMaxLength(200);
 
-        builder.Property(notification => notification.Kind)
+        builder.Property(static notification => notification.Kind)
             .HasColumnName("kind")
             .HasMaxLength(50);
 
-        builder.Property(notification => notification.Title)
+        builder.Property(static notification => notification.Title)
             .HasColumnName("title")
             .HasMaxLength(200);
 
-        builder.Property(notification => notification.Body)
+        builder.Property(static notification => notification.Body)
             .HasColumnName("body")
             .HasMaxLength(500);
 
-        builder.Property(notification => notification.TargetPath)
+        builder.Property(static notification => notification.TargetPath)
             .HasColumnName("target_path")
             .HasMaxLength(500);
 
-        builder.Property(notification => notification.EventOccurredAt)
+        builder.Property(static notification => notification.EventOccurredAt)
             .HasColumnName("event_occurred_at");
 
-        builder.Property(notification => notification.AuthorId)
+        builder.Property(static notification => notification.AuthorId)
             .HasColumnName("author_id");
 
-        builder.Property(notification => notification.StoryId)
+        builder.Property(static notification => notification.StoryId)
             .HasColumnName("story_id");
 
-        builder.Property(notification => notification.ChapterId)
+        builder.Property(static notification => notification.ChapterId)
             .HasColumnName("chapter_id");
 
-        builder.HasIndex(notification => notification.NotificationKey)
+        builder.HasIndex(static notification => notification.NotificationKey)
             .IsUnique();
 
-        builder.HasIndex(notification => notification.AuthorId);
-        builder.HasIndex(notification => notification.StoryId);
-        builder.HasIndex(notification => notification.ChapterId);
+        builder.HasIndex(static notification => notification.AuthorId);
+        builder.HasIndex(static notification => notification.StoryId);
+        builder.HasIndex(static notification => notification.ChapterId);
 
-        builder.HasOne(notification => notification.Author)
+        builder.HasOne(static notification => notification.Author)
             .WithMany()
-            .HasForeignKey(notification => notification.AuthorId)
+            .HasForeignKey(static notification => notification.AuthorId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasOne(notification => notification.Story)
+        builder.HasOne(static notification => notification.Story)
             .WithMany()
-            .HasForeignKey(notification => notification.StoryId)
+            .HasForeignKey(static notification => notification.StoryId)
             .OnDelete(DeleteBehavior.SetNull);
 
-        builder.HasOne(notification => notification.Chapter)
+        builder.HasOne(static notification => notification.Chapter)
             .WithMany()
-            .HasForeignKey(notification => notification.ChapterId)
+            .HasForeignKey(static notification => notification.ChapterId)
             .OnDelete(DeleteBehavior.SetNull);
     }
 }
@@ -76,34 +76,34 @@ internal sealed class UserNotificationDeliveryConfiguration : IEntityTypeConfigu
     {
         builder.ToTable("user_notification_deliveries");
 
-        builder.HasQueryFilter(delivery =>
+        builder.HasQueryFilter(static delivery =>
             delivery.User.DeletedAt == null);
 
-        builder.Property(delivery => delivery.NotificationId)
+        builder.Property(static delivery => delivery.NotificationId)
             .HasColumnName("notification_id");
 
-        builder.Property(delivery => delivery.UserId)
+        builder.Property(static delivery => delivery.UserId)
             .HasColumnName("user_id");
 
-        builder.Property(delivery => delivery.DeliveredAt)
+        builder.Property(static delivery => delivery.DeliveredAt)
             .HasColumnName("delivered_at");
 
-        builder.Property(delivery => delivery.ReadAt)
+        builder.Property(static delivery => delivery.ReadAt)
             .HasColumnName("read_at");
 
-        builder.Ignore(delivery => delivery.IsRead);
+        builder.Ignore(static delivery => delivery.IsRead);
 
-        builder.HasIndex(delivery => new { delivery.UserId, delivery.NotificationId })
+        builder.HasIndex(static delivery => new { delivery.UserId, delivery.NotificationId })
             .IsUnique();
 
-        builder.HasOne(delivery => delivery.Notification)
+        builder.HasOne(static delivery => delivery.Notification)
             .WithMany()
-            .HasForeignKey(delivery => delivery.NotificationId)
+            .HasForeignKey(static delivery => delivery.NotificationId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasOne(delivery => delivery.User)
+        builder.HasOne(static delivery => delivery.User)
             .WithMany()
-            .HasForeignKey(delivery => delivery.UserId)
+            .HasForeignKey(static delivery => delivery.UserId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }
@@ -114,30 +114,30 @@ internal sealed class DeviceNotificationDeliveryConfiguration : IEntityTypeConfi
     {
         builder.ToTable("device_notification_deliveries");
 
-        builder.HasQueryFilter(delivery =>
+        builder.HasQueryFilter(static delivery =>
             delivery.Notification.Author.DeletedAt == null);
 
-        builder.Property(delivery => delivery.NotificationId)
+        builder.Property(static delivery => delivery.NotificationId)
             .HasColumnName("notification_id");
 
-        builder.Property(delivery => delivery.DeviceId)
+        builder.Property(static delivery => delivery.DeviceId)
             .HasColumnName("device_id")
             .HasMaxLength(100);
 
-        builder.Property(delivery => delivery.DeliveredAt)
+        builder.Property(static delivery => delivery.DeliveredAt)
             .HasColumnName("delivered_at");
 
-        builder.Property(delivery => delivery.ReadAt)
+        builder.Property(static delivery => delivery.ReadAt)
             .HasColumnName("read_at");
 
-        builder.Ignore(delivery => delivery.IsRead);
+        builder.Ignore(static delivery => delivery.IsRead);
 
-        builder.HasIndex(delivery => new { delivery.DeviceId, delivery.NotificationId })
+        builder.HasIndex(static delivery => new { delivery.DeviceId, delivery.NotificationId })
             .IsUnique();
 
-        builder.HasOne(delivery => delivery.Notification)
+        builder.HasOne(static delivery => delivery.Notification)
             .WithMany()
-            .HasForeignKey(delivery => delivery.NotificationId)
+            .HasForeignKey(static delivery => delivery.NotificationId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

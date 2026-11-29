@@ -1,4 +1,5 @@
 using IHFiction.SharedWeb.Features.Discovery;
+
 namespace IHFiction.UnitTests.Features.Discovery;
 
 public sealed class TagDisplayItemTests
@@ -15,11 +16,11 @@ public sealed class TagDisplayItemTests
             new("genre", null, "Action", "genre:Action")
         ];
 
-        var groups = TagDisplayItem.Group(tags);
+        IReadOnlyList<TagCategoryGroup> groups = TagDisplayItem.Group(tags);
 
-        Assert.Equal(["genre", "theme"], groups.Select(group => group.Category));
-        Assert.Equal(["Action", "Fantasy"], groups[0].Sections[0].Tags.Select(tag => tag.Value));
-        Assert.Equal([null, "Character", "Relationship"], groups[1].Sections.Select(section => section.Subcategory));
+        Assert.Equal(["genre", "theme"], groups.Select(static group => group.Category));
+        Assert.Equal(["Action", "Fantasy"], groups[0].Sections[0].Tags.Select(static tag => tag.Value));
+        Assert.Equal([null, "Character", "Relationship"], groups[1].Sections.Select(static section => section.Subcategory));
     }
 
     [Fact]
@@ -32,13 +33,13 @@ public sealed class TagDisplayItemTests
             new("character version", "harry_potter", "adult_harry_potter", "character-version:harry-potter:adult-harry-potter")
         ];
 
-        var groups = TagDisplayItem.Group(tags);
+        IReadOnlyList<TagCategoryGroup> groups = TagDisplayItem.Group(tags);
 
-        Assert.Equal(["character-version", "content-warning"], groups.Select(group => group.Category));
-        var warningGroup = Assert.Single(groups, group => group.Category == "content-warning");
-        var violenceSection = Assert.Single(warningGroup.Sections);
+        Assert.Equal(["character-version", "content-warning"], groups.Select(static group => group.Category));
+        TagCategoryGroup warningGroup = Assert.Single(groups, static group => group.Category == "content-warning");
+        TagSubcategoryGroup violenceSection = Assert.Single(warningGroup.Sections);
         Assert.Equal("violence", violenceSection.Subcategory);
-        Assert.Equal(["graphic violence", "mild violence"], violenceSection.Tags.Select(tag => tag.Value));
+        Assert.Equal(["graphic violence", "mild violence"], violenceSection.Tags.Select(static tag => tag.Value));
         Assert.True(TagDisplayItem.IsContentWarningCategory("content_warning"));
         Assert.True(TagDisplayItem.IsContentWarningCategory("content-warning"));
     }

@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
@@ -32,12 +33,16 @@ internal sealed class GetOwnFollows(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
-        if (userResult.IsFailure) return userResult.DomainError;
+        Result<User> userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
+        if (userResult.IsFailure)
+        {
+            return userResult.DomainError;
+        }
 
-        var user = userResult.Value;
 
-        var authors = await context.UserAuthorFollows
+        User user = userResult.Value;
+
+        List<OwnFollowedAuthorItem> authors = await context.UserAuthorFollows
             .AsNoTracking()
             .Where(follow => follow.UserId == user.Id)
             .Join(
@@ -49,7 +54,7 @@ internal sealed class GetOwnFollows(
             .Select(item => new OwnFollowedAuthorItem(item.Id, item.Name))
             .ToListAsync(cancellationToken);
 
-        var stories = await context.UserStoryFollows
+        List<OwnFollowedStoryItem> stories = await context.UserStoryFollows
             .AsNoTracking()
             .Where(follow => follow.UserId == user.Id)
             .Join(
@@ -72,13 +77,13 @@ internal sealed class GetOwnFollows(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapGet("me/follows", async (
+            return builder.MapGet("me/follows", static async (
                 [AsParameters] GetOwnFollowsQuery query,
                 GetOwnFollows useCase,
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(claimsPrincipal, cancellationToken);
+                Result<GetOwnFollowsResponse> result = await useCase.HandleAsync(claimsPrincipal, cancellationToken);
                 return result.ToOkResult(query);
             })
             .WithSummary("Get Followed Authors And Stories")

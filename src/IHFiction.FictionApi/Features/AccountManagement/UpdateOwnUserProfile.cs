@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
@@ -57,11 +58,15 @@ internal sealed class UpdateOwnUserProfile(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
+        Result<User> userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
 
-        if (userResult.IsFailure) return userResult.DomainError;
+        if (userResult.IsFailure)
+        {
+            return userResult.DomainError;
+        }
 
-        var user = userResult.Value;
+
+        User user = userResult.Value;
 
         user.Name = InputSanitizationService.SanitizeText(body.Name);
         user.GravatarEmail = InputSanitizationService.SanitizeOptionalText(body.GravatarEmail);
@@ -79,7 +84,7 @@ internal sealed class UpdateOwnUserProfile(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPut("me/profile", async (
+            return builder.MapPut("me/profile", static async (
                 [AsParameters] UpdateOwnUserProfileQuery query,
                 [FromBody] UpdateOwnUserProfileBody body,
                 UpdateOwnUserProfile useCase,
@@ -87,7 +92,7 @@ internal sealed class UpdateOwnUserProfile(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(body, claimsPrincipal, cancellationToken);
+                Result<UpdateOwnUserProfileResponse> result = await useCase.HandleAsync(body, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetOwnUserProfile.EndpointName)

@@ -1,4 +1,5 @@
 #pragma warning disable CA1515 // Wolverine IncludeType requires public handler/message types.
+
 using System.Text.Json;
 
 using IHFiction.Data.Contexts;
@@ -52,7 +53,7 @@ public sealed partial class NotificationFanoutHandler(
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        var story = await context.Stories
+        Story? story = await context.Stories
             .Include(candidate => candidate.Owner)
             .AsNoTracking()
             .FirstOrDefaultAsync(candidate => candidate.Id == message.StoryId && candidate.PublishedAt != null, cancellationToken);
@@ -62,7 +63,7 @@ public sealed partial class NotificationFanoutHandler(
             return;
         }
 
-        var notification = await context.Notifications
+        NotificationRecord? notification = await context.Notifications
             .FirstOrDefaultAsync(candidate => candidate.NotificationKey == BuildStoryNotificationKey(story.Id), cancellationToken);
 
         if (notification is null)
@@ -82,13 +83,13 @@ public sealed partial class NotificationFanoutHandler(
             context.Notifications.Add(notification);
         }
 
-        var userIds = await context.UserAuthorFollows
+        List<Ulid> userIds = await context.UserAuthorFollows
             .Where(follow => follow.AuthorId == story.OwnerId && follow.UserId != story.OwnerId)
             .Select(follow => follow.UserId)
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        var deviceIds = await context.DeviceAuthorFollows
+        List<string> deviceIds = await context.DeviceAuthorFollows
             .Where(follow => follow.AuthorId == story.OwnerId)
             .Select(follow => follow.DeviceId)
             .Distinct()
@@ -110,7 +111,7 @@ public sealed partial class NotificationFanoutHandler(
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        var story = await context.Stories
+        Story? story = await context.Stories
             .Include(candidate => candidate.Owner)
             .AsNoTracking()
             .FirstOrDefaultAsync(
@@ -124,7 +125,7 @@ public sealed partial class NotificationFanoutHandler(
             return;
         }
 
-        var notification = await context.Notifications
+        NotificationRecord? notification = await context.Notifications
             .FirstOrDefaultAsync(candidate => candidate.NotificationKey == BuildStoryCompletedNotificationKey(story.Id), cancellationToken);
 
         if (notification is null)
@@ -144,13 +145,13 @@ public sealed partial class NotificationFanoutHandler(
             context.Notifications.Add(notification);
         }
 
-        var userIds = await context.UserStoryFollows
+        List<Ulid> userIds = await context.UserStoryFollows
             .Where(follow => follow.StoryId == story.Id && follow.UserId != story.OwnerId)
             .Select(follow => follow.UserId)
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        var deviceIds = await context.DeviceStoryFollows
+        List<string> deviceIds = await context.DeviceStoryFollows
             .Where(follow => follow.StoryId == story.Id)
             .Select(follow => follow.DeviceId)
             .Distinct()
@@ -172,7 +173,7 @@ public sealed partial class NotificationFanoutHandler(
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        var chapter = await context.Chapters
+        Chapter? chapter = await context.Chapters
             .Include(candidate => candidate.Owner)
             .Include(candidate => candidate.Story)
             .Include(candidate => candidate.Book)
@@ -185,15 +186,15 @@ public sealed partial class NotificationFanoutHandler(
             return;
         }
 
-        var storyId = chapter.StoryId ?? chapter.Book?.StoryId;
-        var storyTitle = chapter.Story?.Title ?? chapter.Book?.Story.Title;
+        Ulid? storyId = chapter.StoryId ?? chapter.Book?.StoryId;
+        string? storyTitle = chapter.Story?.Title ?? chapter.Book?.Story.Title;
 
         if (storyId is null || string.IsNullOrWhiteSpace(storyTitle))
         {
             return;
         }
 
-        var notification = await context.Notifications
+        NotificationRecord? notification = await context.Notifications
             .FirstOrDefaultAsync(candidate => candidate.NotificationKey == BuildChapterNotificationKey(chapter.Id), cancellationToken);
 
         if (notification is null)
@@ -214,34 +215,33 @@ public sealed partial class NotificationFanoutHandler(
             context.Notifications.Add(notification);
         }
 
-        var authorFollowerUserIds = await context.UserAuthorFollows
+        List<Ulid> authorFollowerUserIds = await context.UserAuthorFollows
             .Where(follow => follow.AuthorId == chapter.OwnerId && follow.UserId != chapter.OwnerId)
             .Select(follow => follow.UserId)
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        var storyFollowerUserIds = await context.UserStoryFollows
+        List<Ulid> storyFollowerUserIds = await context.UserStoryFollows
             .Where(follow => follow.StoryId == storyId.Value && follow.UserId != chapter.OwnerId)
             .Select(follow => follow.UserId)
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        var authorFollowerDeviceIds = await context.DeviceAuthorFollows
+        List<string> authorFollowerDeviceIds = await context.DeviceAuthorFollows
             .Where(follow => follow.AuthorId == chapter.OwnerId)
             .Select(follow => follow.DeviceId)
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        var storyFollowerDeviceIds = await context.DeviceStoryFollows
+        List<string> storyFollowerDeviceIds = await context.DeviceStoryFollows
             .Where(follow => follow.StoryId == storyId.Value)
             .Select(follow => follow.DeviceId)
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        var combinedDeviceIds = authorFollowerDeviceIds
+        string[] combinedDeviceIds = [.. authorFollowerDeviceIds
             .Concat(storyFollowerDeviceIds)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
+            .Distinct(StringComparer.Ordinal)];
 
         await AddMissingUserDeliveriesAsync(
             notification.Id,
@@ -268,17 +268,16 @@ public sealed partial class NotificationFanoutHandler(
         NotificationRecord notification,
         CancellationToken cancellationToken)
     {
-        var recipientIds = deviceIds
+        string[] recipientIds = [.. deviceIds
             .Where(candidate => !string.IsNullOrWhiteSpace(candidate))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
+            .Distinct(StringComparer.Ordinal)];
 
         if (recipientIds.Length == 0)
         {
             return;
         }
 
-        var options = webPushOptions.Value;
+        WebPushOptions options = webPushOptions.Value;
 
         if (string.IsNullOrWhiteSpace(options.Subject)
             || string.IsNullOrWhiteSpace(options.PublicKey)
@@ -288,7 +287,7 @@ public sealed partial class NotificationFanoutHandler(
             return;
         }
 
-        var subscriptions = await context.DevicePushSubscriptions
+        List<DevicePushSubscription> subscriptions = await context.DevicePushSubscriptions
             .Where(subscription => recipientIds.Contains(subscription.DeviceId))
             .ToListAsync(cancellationToken);
 
@@ -297,20 +296,20 @@ public sealed partial class NotificationFanoutHandler(
             return;
         }
 
-        var payload = JsonSerializer.Serialize(new
+        string payload = JsonSerializer.Serialize(new
         {
             title = notification.Title,
             body = notification.Body,
             url = notification.TargetPath
         });
 
-        var vapidDetails = new VapidDetails(options.Subject, options.PublicKey, options.PrivateKey);
-        using var webPushClient = new WebPushClient();
-        var deliveryAttemptedAt = DateTime.UtcNow;
+        VapidDetails vapidDetails = new(options.Subject, options.PublicKey, options.PrivateKey);
+        using WebPushClient webPushClient = new();
+        DateTime deliveryAttemptedAt = DateTime.UtcNow;
 
-        foreach (var subscription in subscriptions)
+        foreach (DevicePushSubscription? subscription in subscriptions)
         {
-            var pushSubscription = new PushSubscription(
+            PushSubscription pushSubscription = new(
                 subscription.Endpoint,
                 subscription.P256dhKey,
                 subscription.AuthKey);
@@ -343,19 +342,19 @@ public sealed partial class NotificationFanoutHandler(
         DateTime deliveredAt,
         CancellationToken cancellationToken)
     {
-        var recipientIds = userIds.Distinct().ToArray();
+        Ulid[] recipientIds = [.. userIds.Distinct()];
 
         if (recipientIds.Length == 0)
         {
             return;
         }
 
-        var existingRecipientIds = await context.UserNotificationDeliveries
+        List<Ulid> existingRecipientIds = await context.UserNotificationDeliveries
             .Where(delivery => delivery.NotificationId == notificationId && recipientIds.Contains(delivery.UserId))
             .Select(delivery => delivery.UserId)
             .ToListAsync(cancellationToken);
 
-        foreach (var userId in recipientIds.Except(existingRecipientIds))
+        foreach (Ulid userId in recipientIds.Except(existingRecipientIds))
         {
             context.UserNotificationDeliveries.Add(new UserNotificationDelivery
             {
@@ -372,21 +371,19 @@ public sealed partial class NotificationFanoutHandler(
         DateTime deliveredAt,
         CancellationToken cancellationToken)
     {
-        var recipientIds = deviceIds
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
+        string[] recipientIds = [.. deviceIds.Distinct(StringComparer.Ordinal)];
 
         if (recipientIds.Length == 0)
         {
             return;
         }
 
-        var existingRecipientIds = await context.DeviceNotificationDeliveries
+        List<string> existingRecipientIds = await context.DeviceNotificationDeliveries
             .Where(delivery => delivery.NotificationId == notificationId && recipientIds.Contains(delivery.DeviceId))
             .Select(delivery => delivery.DeviceId)
             .ToListAsync(cancellationToken);
 
-        foreach (var deviceId in recipientIds.Except(existingRecipientIds, StringComparer.Ordinal))
+        foreach (string? deviceId in recipientIds.Except(existingRecipientIds, StringComparer.Ordinal))
         {
             context.DeviceNotificationDeliveries.Add(new DeviceNotificationDelivery
             {
@@ -397,20 +394,25 @@ public sealed partial class NotificationFanoutHandler(
         }
     }
 
-    private static string BuildStoryNotificationKey(Ulid storyId) => $"{NotificationKinds.StoryPublished}:{storyId}";
+    private static string BuildStoryNotificationKey(Ulid storyId)
+    {
+        return $"{NotificationKinds.StoryPublished}:{storyId}";
+    }
 
-    private static string BuildStoryCompletedNotificationKey(Ulid storyId) => $"{NotificationKinds.StoryCompleted}:{storyId}";
+    private static string BuildStoryCompletedNotificationKey(Ulid storyId)
+    {
+        return $"{NotificationKinds.StoryCompleted}:{storyId}";
+    }
 
-    private static string BuildChapterNotificationKey(Ulid chapterId) => $"{NotificationKinds.ChapterPublished}:{chapterId}";
+    private static string BuildChapterNotificationKey(Ulid chapterId)
+    {
+        return $"{NotificationKinds.ChapterPublished}:{chapterId}";
+    }
+
 
     private static string Truncate(string value, int maxLength)
     {
-        if (value.Length <= maxLength)
-        {
-            return value;
-        }
-
-        return value[..(maxLength - 3)] + "...";
+        return value.Length <= maxLength ? value : value[..(maxLength - 3)] + "...";
     }
 }
 #pragma warning restore CA1515

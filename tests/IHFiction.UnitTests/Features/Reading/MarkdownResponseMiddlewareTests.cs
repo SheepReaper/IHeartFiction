@@ -15,9 +15,9 @@ public sealed class MarkdownResponseMiddlewareTests
     [Fact]
     public async Task InvokeAsync_ForNegotiatedComponentResponse_ReturnsMarkdownHeadersAndBody()
     {
-        var context = CreateContext(HttpMethods.Get, "text/markdown", isComponent: true);
+        DefaultHttpContext context = CreateContext(HttpMethods.Get, "text/markdown", isComponent: true);
         context.Response.Headers.Vary = "Accept-Encoding";
-        var sut = CreateMiddleware("<html><body><main data-agent-content><h1>Hello</h1></main></body></html>");
+        MarkdownResponseMiddleware sut = CreateMiddleware("<html><body><main data-agent-content><h1>Hello</h1></main></body></html>");
 
         await sut.InvokeAsync(context, new HtmlToMarkdownConverter());
 
@@ -31,9 +31,9 @@ public sealed class MarkdownResponseMiddlewareTests
     [Fact]
     public async Task InvokeAsync_WhenVaryAlreadyContainsAccept_DoesNotDuplicateIt()
     {
-        var context = CreateContext(HttpMethods.Get, "text/markdown", isComponent: true);
+        DefaultHttpContext context = CreateContext(HttpMethods.Get, "text/markdown", isComponent: true);
         context.Response.Headers.Vary = "accept, Accept-Encoding";
-        var sut = CreateMiddleware("<main data-agent-content><p>Hello</p></main>");
+        MarkdownResponseMiddleware sut = CreateMiddleware("<main data-agent-content><p>Hello</p></main>");
 
         await sut.InvokeAsync(context, new HtmlToMarkdownConverter());
 
@@ -43,8 +43,8 @@ public sealed class MarkdownResponseMiddlewareTests
     [Fact]
     public async Task InvokeAsync_ForNonComponentEndpoint_PreservesHtmlResponse()
     {
-        var context = CreateContext(HttpMethods.Get, "text/markdown", isComponent: false);
-        var sut = CreateMiddleware("<main data-agent-content><h1>Hello</h1></main>");
+        DefaultHttpContext context = CreateContext(HttpMethods.Get, "text/markdown", isComponent: false);
+        MarkdownResponseMiddleware sut = CreateMiddleware("<main data-agent-content><h1>Hello</h1></main>");
 
         await sut.InvokeAsync(context, new HtmlToMarkdownConverter());
 
@@ -59,8 +59,8 @@ public sealed class MarkdownResponseMiddlewareTests
     [InlineData(StatusCodes.Status200OK, "application/json")]
     public async Task InvokeAsync_ForIneligibleDownstreamResponse_PreservesResponse(int statusCode, string contentType)
     {
-        var context = CreateContext(HttpMethods.Get, "text/markdown", isComponent: true);
-        var sut = CreateMiddleware("unchanged", statusCode, contentType);
+        DefaultHttpContext context = CreateContext(HttpMethods.Get, "text/markdown", isComponent: true);
+        MarkdownResponseMiddleware sut = CreateMiddleware("unchanged", statusCode, contentType);
 
         await sut.InvokeAsync(context, new HtmlToMarkdownConverter());
 
@@ -73,17 +73,20 @@ public sealed class MarkdownResponseMiddlewareTests
     private static MarkdownResponseMiddleware CreateMiddleware(
         string responseBody,
         int statusCode = StatusCodes.Status200OK,
-        string contentType = "text/html; charset=utf-8") =>
-        new(async context =>
+        string contentType = "text/html; charset=utf-8")
+    {
+        return new(async context =>
         {
             context.Response.StatusCode = statusCode;
             context.Response.ContentType = contentType;
             await context.Response.WriteAsync(responseBody);
         });
+    }
+
 
     private static DefaultHttpContext CreateContext(string method, string accept, bool isComponent)
     {
-        var context = new DefaultHttpContext();
+        DefaultHttpContext context = new();
         context.Request.Method = method;
         context.Request.Headers.Accept = accept;
         context.Response.Body = new MemoryStream();
@@ -91,7 +94,7 @@ public sealed class MarkdownResponseMiddlewareTests
         if (isComponent)
         {
             context.SetEndpoint(new Endpoint(
-                _ => Task.CompletedTask,
+                static _ => Task.CompletedTask,
                 new EndpointMetadataCollection(new ComponentTypeMetadata(typeof(TestComponent))),
                 "test component"));
         }
@@ -102,7 +105,7 @@ public sealed class MarkdownResponseMiddlewareTests
     private static string ReadBody(HttpContext context)
     {
         context.Response.Body.Position = 0;
-        using var reader = new StreamReader(context.Response.Body, Encoding.UTF8, leaveOpen: true);
+        using StreamReader reader = new(context.Response.Body, Encoding.UTF8, leaveOpen: true);
         return reader.ReadToEnd();
     }
 

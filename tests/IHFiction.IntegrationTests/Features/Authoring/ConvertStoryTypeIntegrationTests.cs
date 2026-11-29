@@ -1,7 +1,11 @@
+using System.Security.Claims;
+
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Features.Authoring;
+using IHFiction.SharedKernel.Infrastructure;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,8 +32,8 @@ public sealed class ConvertStoryTypeIntegrationTests : BaseIntegrationTest, ICon
         _entityLoader = new EntityLoaderService(_dbContext);
 
         // Construct a test-local UserService + AuthorizationService to avoid DI validation that expects global app connection strings
-        var userService = new UserService(_dbContext);
-        var authorization = new AuthorizationService(_dbContext, userService);
+        UserService userService = new(_dbContext);
+        AuthorizationService authorization = new(_dbContext, userService);
 
         _useCase = new ConvertStoryType(_dbContext, _workBodies, _entityLoader, authorization);
     }
@@ -38,11 +42,12 @@ public sealed class ConvertStoryTypeIntegrationTests : BaseIntegrationTest, ICon
     public async Task UpgradeOneShotToChaptered_PersistsRelationalAndStoryDbChanges()
     {
         // Arrange: create author and story with WorkBodyId and ensure StoryDb has the WorkBody
-        var author = new Data.Authors.Domain.Author { Name = "Integration Author", UserId = Guid.NewGuid() };
+        Author author = new() { Name = "Integration Author", UserId = Guid.NewGuid() };
 
-        var workBodyId = ObjectId.GenerateNewId();
+        ObjectId workBodyId = ObjectId.GenerateNewId();
 
-        var story = new Story
+        Story story = new()
+
         {
             Title = "Integration Test Story",
             Description = "Test",
@@ -59,30 +64,30 @@ public sealed class ConvertStoryTypeIntegrationTests : BaseIntegrationTest, ICon
         await _workBodies.InsertOneAsync(new WorkBody { Id = workBodyId, Content = "Original content" }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Build a ClaimsPrincipal for the author so authorization resolves
-        var claims = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+        ClaimsPrincipal claims = new(new System.Security.Claims.ClaimsIdentity(
         [
             new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, author.UserId.ToString())
         ]));
 
-        var body = new ConvertStoryType.ConvertStoryTypeBody(TargetType: StoryType.MultiChapter);
+        ConvertStoryType.ConvertStoryTypeBody body = new(TargetType: StoryType.MultiChapter);
 
         // Act
-        var result = await _useCase.HandleAsync(story.Id, body, claims, TestContext.Current.CancellationToken);
+        Result result = await _useCase.HandleAsync(story.Id, body, claims, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result.IsSuccess);
 
         // Reload from relational DB
-        var persistedStory = await _dbContext.Stories.Include(s => s.Chapters).FirstAsync(s => s.Id == story.Id, TestContext.Current.CancellationToken);
+        Story persistedStory = await _dbContext.Stories.Include(s => s.Chapters).FirstAsync(s => s.Id == story.Id, TestContext.Current.CancellationToken);
 
         Assert.Null(persistedStory.WorkBodyId);
         Assert.Single(persistedStory.Chapters);
 
-        var chapter = persistedStory.Chapters[0];
+        Chapter chapter = persistedStory.Chapters[0];
         Assert.Equal(workBodyId, chapter.WorkBodyId);
 
         // Verify story DB still contains the work body
-        var wb = await _workBodies.Find(w => w.Id == workBodyId).FirstOrDefaultAsync(TestContext.Current.CancellationToken);
+        WorkBody wb = await _workBodies.Find(w => w.Id == workBodyId).FirstOrDefaultAsync(TestContext.Current.CancellationToken);
         Assert.NotNull(wb);
     }
 
@@ -104,9 +109,13 @@ public sealed class ConvertStoryTypeIntegrationTests : BaseIntegrationTest, ICon
 
     protected override async ValueTask DisposeAsyncCore()
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            return;
+        }
 
         // Close connections and drop databases
+
         await _dbContext.Database.CloseConnectionAsync();
         await _dbContext.Database.EnsureDeletedAsync();
         await _workBodies.Database.Client.DropDatabaseAsync(_workBodies.Database.DatabaseNamespace.DatabaseName);

@@ -4,8 +4,7 @@ public sealed class Book : Work
 {
     public string Description { get; set; } = default!;
 
-    private IList<Chapter>? _chapters;
-    public IList<Chapter> Chapters => _chapters ??= [];
+    public IList<Chapter> Chapters { get; } = [];
 
     public int Order { get; set; }
 

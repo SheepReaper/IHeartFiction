@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
@@ -38,13 +39,17 @@ internal sealed class GetOwnUserProfile(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
+        Result<User> userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
 
-        if (userResult.IsFailure) return userResult.DomainError;
+        if (userResult.IsFailure)
+        {
+            return userResult.DomainError;
+        }
 
-        var user = userResult.Value;
 
-        var isAuthor = await context.Authors.AnyAsync(a => a.UserId == user.UserId, cancellationToken);
+        User user = userResult.Value;
+
+        bool isAuthor = await context.Authors.AnyAsync(a => a.UserId == user.UserId, cancellationToken);
 
         return new GetOwnUserProfileResponse(user.Name, user.GravatarEmail, isAuthor);
     }
@@ -57,14 +62,14 @@ internal sealed class GetOwnUserProfile(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapGet("me/profile", async (
+            return builder.MapGet("me/profile", static async (
                 [AsParameters] GetOwnUserProfileQuery query,
                 GetOwnUserProfile useCase,
                 LinkService linker,
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(claimsPrincipal, cancellationToken);
+                Result<GetOwnUserProfileResponse> result = await useCase.HandleAsync(claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetOwnUserProfile.EndpointName)

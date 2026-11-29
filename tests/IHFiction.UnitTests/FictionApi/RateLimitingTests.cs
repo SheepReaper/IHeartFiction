@@ -10,7 +10,6 @@ using IHFiction.FictionApi.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,36 +24,39 @@ public sealed class RateLimitingTests
     [InlineData(RateLimitPolicies.Auth, 10)]
     public async Task Middleware_Rejection_UsesSharedProblemDetails(string? policy, int permits)
     {
-        var builder = CreateBuilder();
+        WebApplicationBuilder builder = CreateBuilder();
         builder.AddCoreApiServices(TimeProvider.System);
-        await using var app = builder.Build();
+        await using WebApplication app = builder.Build();
         app.Urls.Add("http://127.0.0.1:0");
         app.UseExceptionHandler();
         app.UseRouting();
         app.UseRateLimiter();
-        var endpoint = app.MapGet("/limited", () => Results.Ok());
+        RouteHandlerBuilder endpoint = app.MapGet("/limited", static () => Results.Ok());
         if (policy is not null)
+        {
             endpoint.RequireRateLimiting(policy);
+        }
+
 
         await app.StartAsync(TestContext.Current.CancellationToken);
-        using var client = new HttpClient(new HttpClientHandler { UseProxy = false })
+        using HttpClient client = new(new HttpClientHandler { UseProxy = false })
         {
             BaseAddress = new Uri(app.Urls.Single())
         };
-        for (var i = 0; i < permits; i++)
+        for (int i = 0; i < permits; i++)
         {
-            using var allowed = await client.GetAsync("/limited", TestContext.Current.CancellationToken);
+            using HttpResponseMessage allowed = await client.GetAsync("/limited", TestContext.Current.CancellationToken);
             allowed.StatusCode.Should().Be(HttpStatusCode.OK);
         }
 
         // Repeated rejections must remain valid responses through exception handling and enrichment.
-        for (var i = 0; i < 2; i++)
+        for (int i = 0; i < 2; i++)
         {
-            using var rejected = await client.GetAsync("/limited", TestContext.Current.CancellationToken);
+            using HttpResponseMessage rejected = await client.GetAsync("/limited", TestContext.Current.CancellationToken);
             rejected.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
             rejected.Headers.RetryAfter!.Delta.Should().BeGreaterThan(TimeSpan.Zero);
             rejected.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
-            using var body = JsonDocument.Parse(await rejected.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+            using JsonDocument body = JsonDocument.Parse(await rejected.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
             body.RootElement.GetProperty("status").GetInt32().Should().Be(429);
             body.RootElement.GetProperty("title").GetString().Should().Be("Too many requests");
             body.RootElement.GetProperty("detail").GetString().Should().StartWith("Rate limit exceeded. Retry after ");
@@ -104,26 +106,26 @@ public sealed class RateLimitingTests
     [Fact]
     public async Task GlobalLimiter_LimitsEndpointsWithoutExplicitPolicy_AndRejectsWith429ProblemDetails()
     {
-        await using var provider = CreateProvider();
-        var options = provider.GetRequiredService<IOptions<RateLimiterOptions>>().Value;
-        var limiter = options.GlobalLimiter!;
+        await using ServiceProvider provider = CreateProvider();
+        RateLimiterOptions options = provider.GetRequiredService<IOptions<RateLimiterOptions>>().Value;
+        PartitionedRateLimiter<HttpContext> limiter = options.GlobalLimiter!;
 
         HttpContext Create()
         {
-            var context = new DefaultHttpContext { RequestServices = provider };
+            DefaultHttpContext context = new() { RequestServices = provider };
             context.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.7");
             context.Response.Body = new MemoryStream();
             return context;
         }
 
-        for (var i = 0; i < 120; i++)
+        for (int i = 0; i < 120; i++)
         {
-            using var permitted = await limiter.AcquireAsync(Create(), 1, TestContext.Current.CancellationToken);
+            using RateLimitLease permitted = await limiter.AcquireAsync(Create(), 1, TestContext.Current.CancellationToken);
             permitted.IsAcquired.Should().BeTrue();
         }
 
-        var rejectedContext = Create();
-        using var lease = await limiter.AcquireAsync(rejectedContext, 1, TestContext.Current.CancellationToken);
+        HttpContext rejectedContext = Create();
+        using RateLimitLease lease = await limiter.AcquireAsync(rejectedContext, 1, TestContext.Current.CancellationToken);
         lease.IsAcquired.Should().BeFalse();
 
         await options.OnRejected!(new OnRejectedContext { HttpContext = rejectedContext, Lease = lease }, TestContext.Current.CancellationToken);
@@ -132,7 +134,7 @@ public sealed class RateLimitingTests
         rejectedContext.Response.Headers.RetryAfter.ToString().Should().NotBeNullOrEmpty();
         rejectedContext.Response.ContentType.Should().StartWith("application/problem+json");
         rejectedContext.Response.Body.Position = 0;
-        using var body = await JsonDocument.ParseAsync(rejectedContext.Response.Body, cancellationToken: TestContext.Current.CancellationToken);
+        using JsonDocument body = await JsonDocument.ParseAsync(rejectedContext.Response.Body, cancellationToken: TestContext.Current.CancellationToken);
         body.RootElement.GetProperty("status").GetInt32().Should().Be(429);
         body.RootElement.GetProperty("title").GetString().Should().Be("Too many requests");
         body.RootElement.GetProperty("requestId").GetString().Should().Be(rejectedContext.TraceIdentifier);
@@ -142,29 +144,29 @@ public sealed class RateLimitingTests
     [Fact]
     public async Task GlobalLimiter_DoesNotDoubleLimitEndpointsWithExplicitPolicy()
     {
-        await using var provider = CreateProvider();
-        var limiter = provider.GetRequiredService<IOptions<RateLimiterOptions>>().Value.GlobalLimiter!;
-        var endpoint = new Endpoint(null, new EndpointMetadataCollection(new EnableRateLimitingAttribute(RateLimitPolicies.Mutations)), "test");
+        await using ServiceProvider provider = CreateProvider();
+        PartitionedRateLimiter<HttpContext> limiter = provider.GetRequiredService<IOptions<RateLimiterOptions>>().Value.GlobalLimiter!;
+        Endpoint endpoint = new(null, new EndpointMetadataCollection(new EnableRateLimitingAttribute(RateLimitPolicies.Mutations)), "test");
 
-        for (var i = 0; i < 200; i++)
+        for (int i = 0; i < 200; i++)
         {
-            var context = new DefaultHttpContext();
+            DefaultHttpContext context = new();
             context.SetEndpoint(endpoint);
-            using var lease = await limiter.AcquireAsync(context, 1, TestContext.Current.CancellationToken);
+            using RateLimitLease lease = await limiter.AcquireAsync(context, 1, TestContext.Current.CancellationToken);
             lease.IsAcquired.Should().BeTrue();
         }
     }
 
     private static ServiceProvider CreateProvider()
     {
-        var builder = CreateBuilder();
+        WebApplicationBuilder builder = CreateBuilder();
         builder.AddCoreApiServices(TimeProvider.System);
         return builder.Services.BuildServiceProvider();
     }
 
     private static WebApplicationBuilder CreateBuilder()
     {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
+        WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.Configuration["AllowedHosts"] = "127.0.0.1";
         builder.Configuration["BaseUrl"] = "https://api.example.test";
         return builder;

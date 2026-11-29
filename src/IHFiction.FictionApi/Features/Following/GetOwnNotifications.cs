@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
+using IHFiction.Data.Notifications.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Infrastructure;
@@ -49,12 +51,16 @@ internal sealed class GetOwnNotifications(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
-        if (userResult.IsFailure) return userResult.DomainError;
+        Result<User> userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
+        if (userResult.IsFailure)
+        {
+            return userResult.DomainError;
+        }
 
-        var user = userResult.Value;
 
-        var deliveries = await context.UserNotificationDeliveries
+        User user = userResult.Value;
+
+        List<UserNotificationDelivery> deliveries = await context.UserNotificationDeliveries
             .Where(delivery => delivery.UserId == user.Id)
             .Include(delivery => delivery.Notification)
                 .ThenInclude(notification => notification.Author)
@@ -67,7 +73,7 @@ internal sealed class GetOwnNotifications(
             .Take(query.Limit)
             .ToListAsync(cancellationToken);
 
-        var unreadCount = await context.UserNotificationDeliveries
+        int unreadCount = await context.UserNotificationDeliveries
             .CountAsync(delivery => delivery.UserId == user.Id && delivery.ReadAt == null, cancellationToken);
 
         return new GetOwnNotificationsResponse(
@@ -97,13 +103,13 @@ internal sealed class GetOwnNotifications(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapGet("me/notifications", async (
+            return builder.MapGet("me/notifications", static async (
                 [AsParameters] GetOwnNotificationsQuery query,
                 GetOwnNotifications useCase,
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(query, claimsPrincipal, cancellationToken);
+                Result<GetOwnNotificationsResponse> result = await useCase.HandleAsync(query, claimsPrincipal, cancellationToken);
                 return result.ToOkResult(query);
             })
             .WithSummary("Get Notification Inbox")

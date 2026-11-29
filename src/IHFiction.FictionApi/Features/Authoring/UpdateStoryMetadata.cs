@@ -94,30 +94,38 @@ internal sealed class UpdateStoryMetadata(
         CancellationToken cancellationToken = default)
     {
         // Authorize story access using the centralized authorization service
-        var authResult = await authorizationService.AuthorizeStoryAccessAsync(
+        Result<StoryAuthorizationResult> authResult = await authorizationService.AuthorizeStoryAccessAsync(
             id, claimsPrincipal, StoryAccessLevel.Edit, cancellationToken: cancellationToken);
 
-        if (authResult.IsFailure) return authResult.DomainError;
+        if (authResult.IsFailure)
+        {
+            return authResult.DomainError;
+        }
 
-        var (story, _, _) = authResult.Value;
+
+        (Story? story, Data.Authors.Domain.Author _, StoryPermissions _) = authResult.Value;
 
         // Sanitize input using the centralized service
-        var sanitizedTitle = InputSanitizationService.SanitizeTitle(body.Title);
-        var sanitizedDescription = InputSanitizationService.SanitizeDescription(body.Description);
+        string sanitizedTitle = InputSanitizationService.SanitizeTitle(body.Title);
+        string sanitizedDescription = InputSanitizationService.SanitizeDescription(body.Description);
 
         // Check if the title change would conflict with another story by the same owner
         if (story.Title != sanitizedTitle)
         {
-            var existingStory = await context.Stories
+            Story? existingStory = await context.Stories
                 .Where(s => s.OwnerId == story.OwnerId && s.Title == sanitizedTitle && s.Id != id)
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (existingStory is not null)
+            {
+
                 return Errors.TitleExists;
+            }
+
         }
 
-        var completionStatus = Enum.Parse<StoryCompletionStatus>(body.CompletionStatus!, ignoreCase: false);
-        var becameComplete = story.CompletionStatus != StoryCompletionStatus.Complete
+        StoryCompletionStatus completionStatus = Enum.Parse<StoryCompletionStatus>(body.CompletionStatus!, ignoreCase: false);
+        bool becameComplete = story.CompletionStatus != StoryCompletionStatus.Complete
             && completionStatus == StoryCompletionStatus.Complete;
 
         // Update the story
@@ -160,7 +168,7 @@ internal sealed class UpdateStoryMetadata(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPut("stories/{id:ulid}", async (
+            return builder.MapPut("stories/{id:ulid}", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] UpdateStoryMetadataQuery query,
                 [FromBody] UpdateStoryMetadataBody body,
@@ -169,7 +177,7 @@ internal sealed class UpdateStoryMetadata(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
+                Result<UpdateStoryMetadataResponse> result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetOwnStoryContent.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])

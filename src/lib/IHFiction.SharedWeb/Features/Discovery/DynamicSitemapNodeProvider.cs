@@ -1,9 +1,10 @@
-using Microsoft.EntityFrameworkCore;
-
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Searching.Domain;
-
+using IHFiction.Data.Stories.Domain;
 using IHFiction.SharedKernel.Searching;
+
+using Microsoft.EntityFrameworkCore;
 
 using Sidio.Sitemap.Blazor;
 using Sidio.Sitemap.Core;
@@ -15,7 +16,7 @@ public class DynamicSitemapNodeProvider(FictionDbContext db) : ICustomSitemapNod
     public IEnumerable<SitemapNode> GetNodes()
     {
         // Newest published author
-        var newestAuthor = db.Authors
+        Author? newestAuthor = db.Authors
             .Where(a => a.Works.Any(w => w is Data.Stories.Domain.Story && w.PublishedAt != null))
             .OrderByDescending(a => a.Id)
             .FirstOrDefault();
@@ -26,7 +27,7 @@ public class DynamicSitemapNodeProvider(FictionDbContext db) : ICustomSitemapNod
         }
 
         // Newest published story
-        var newestStory = db.Stories
+        Story? newestStory = db.Stories
             .Where(s => s.PublishedAt != null)
             .OrderByDescending(s => s.Id)
             .FirstOrDefault();
@@ -35,9 +36,10 @@ public class DynamicSitemapNodeProvider(FictionDbContext db) : ICustomSitemapNod
         {
             yield return new SitemapNode("/stories", newestStory.UpdatedAt);
         }
-            
+
         // Authors
-        foreach (var author in db.Authors
+
+        foreach (Author author in db.Authors
             .Include(a => a.Works.Where(w => w is Data.Stories.Domain.Story && w.PublishedAt != null))
             .Where(a => a.Works.Any(w => w is Data.Stories.Domain.Story && w.PublishedAt != null))
             .AsNoTracking())
@@ -48,39 +50,37 @@ public class DynamicSitemapNodeProvider(FictionDbContext db) : ICustomSitemapNod
         }
 
         // Active Canonical Tags
-        var activeTags = db.Tags.OfType<CanonicalTag>()
+        List<CanonicalTag> activeTags = [.. db.Tags.OfType<CanonicalTag>()
             .Include(t => t.Works.Where(w => w is Data.Stories.Domain.Story && w.PublishedAt != null))
             .Include(t => t.Synonyms)
                 .ThenInclude(s => s.Works.Where(w => w is Data.Stories.Domain.Story && w.PublishedAt != null))
             .Where(t => t.Works.Any(w => w is Data.Stories.Domain.Story && w.PublishedAt != null)
                      || t.Synonyms.Any(s => s.Works.Any(w => w is Data.Stories.Domain.Story && w.PublishedAt != null)))
-            .AsNoTracking()
-            .ToList();
+            .AsNoTracking()];
 
         if (activeTags.Count > 0)
         {
-            var allTagWorks = activeTags
+            List<Work> allTagWorks = [.. activeTags
                 .SelectMany(tag => tag.Works.Where(w => w is Data.Stories.Domain.Story && w.PublishedAt != null)
-                    .Concat(tag.Synonyms.SelectMany(s => s.Works.Where(w => w is Data.Stories.Domain.Story && w.PublishedAt != null))))
-                .ToList();
+                    .Concat(tag.Synonyms.SelectMany(s => s.Works.Where(w => w is Data.Stories.Domain.Story && w.PublishedAt != null))))];
 
             if (allTagWorks.Count > 0)
             {
                 yield return new SitemapNode("/tags", allTagWorks.Max(w => w.UpdatedAt));
             }
 
-            foreach (var tag in activeTags)
+            foreach (CanonicalTag tag in activeTags)
             {
-                var works = tag.Works.Where(w => w is Data.Stories.Domain.Story && w.PublishedAt != null)
+                IEnumerable<Work> works = tag.Works.Where(w => w is Data.Stories.Domain.Story && w.PublishedAt != null)
                     .Concat(tag.Synonyms.SelectMany(s => s.Works.Where(w => w is Data.Stories.Domain.Story && w.PublishedAt != null)));
 
-                var routeToken = TagRouteSpec.CreateRouteToken(tag.Id, tag.Category, tag.Subcategory, tag.Value);
+                string routeToken = TagRouteSpec.CreateRouteToken(tag.Id, tag.Category, tag.Subcategory, tag.Value);
                 yield return new SitemapNode(TagRouteSpec.BuildPath(routeToken), works.Max(w => w.UpdatedAt));
             }
         }
 
         // Stories and Chapters
-        foreach (var story in db.Stories
+        foreach (Story? story in db.Stories
             .Include(s => s.Chapters.Where(c => c.PublishedAt != null))
             .Include(s => s.Books.Where(b => b.PublishedAt != null))
                 .ThenInclude(b => b.Chapters.Where(c => c.PublishedAt != null))
@@ -94,12 +94,12 @@ public class DynamicSitemapNodeProvider(FictionDbContext db) : ICustomSitemapNod
                 yield return new SitemapNode($"/read/{story.Id}", story.UpdatedAt);
             }
 
-            foreach (var chapter in story.Chapters.Where(c => c.PublishedAt != null))
+            foreach (Chapter? chapter in story.Chapters.Where(c => c.PublishedAt != null))
             {
                 yield return new SitemapNode($"/read/{chapter.Id}", chapter.UpdatedAt);
             }
 
-            foreach (var chapter in story.Books
+            foreach (Chapter? chapter in story.Books
                 .Where(b => b.PublishedAt != null)
                 .SelectMany(b => b.Chapters.Where(c => c.PublishedAt != null)))
             {

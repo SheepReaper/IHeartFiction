@@ -1,9 +1,10 @@
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
-
 using FluentAssertions;
 
 using IHFiction.FictionApi.Infrastructure;
+using IHFiction.SharedKernel.Linking;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
 namespace IHFiction.UnitTests.Infrastructure;
 
@@ -13,13 +14,13 @@ public class LinkServiceTests
     public void Create_WhenHttpContextMissing_ThrowsArgumentNullException()
     {
         // Arrange
-        var linkGenerator = new StubLinkGenerator("https://localhost/stories");
-        var httpContextAccessor = new HttpContextAccessor();
+        StubLinkGenerator linkGenerator = new("https://localhost/stories");
+        HttpContextAccessor httpContextAccessor = new();
 
-        var sut = new LinkService(linkGenerator, httpContextAccessor);
+        LinkService sut = new(linkGenerator, httpContextAccessor);
 
         // Act
-        var act = () => sut.Create("stories-list", "self");
+        Func<LinkItem> act = () => sut.Create("stories-list", "self");
 
         // Assert
         act.Should().Throw<ArgumentNullException>();
@@ -29,13 +30,13 @@ public class LinkServiceTests
     public void Create_WhenLinkGeneratorReturnsNull_ThrowsArgumentException()
     {
         // Arrange
-        var linkGenerator = new StubLinkGenerator(null);
-        var httpContextAccessor = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        StubLinkGenerator linkGenerator = new(null);
+        HttpContextAccessor httpContextAccessor = new() { HttpContext = new DefaultHttpContext() };
 
-        var sut = new LinkService(linkGenerator, httpContextAccessor);
+        LinkService sut = new(linkGenerator, httpContextAccessor);
 
         // Act
-        var act = () => sut.Create("stories-list", "self");
+        Func<LinkItem> act = () => sut.Create("stories-list", "self");
 
         // Assert
         act.Should().Throw<ArgumentException>()
@@ -46,13 +47,13 @@ public class LinkServiceTests
     public void Create_WhenMethodNotProvided_DefaultsToGet()
     {
         // Arrange
-        var linkGenerator = new StubLinkGenerator("https://localhost/stories");
-        var httpContextAccessor = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        StubLinkGenerator linkGenerator = new("https://localhost/stories");
+        HttpContextAccessor httpContextAccessor = new() { HttpContext = new DefaultHttpContext() };
 
-        var sut = new LinkService(linkGenerator, httpContextAccessor);
+        LinkService sut = new(linkGenerator, httpContextAccessor);
 
         // Act
-        var link = sut.Create("stories-list", "self");
+        LinkItem link = sut.Create("stories-list", "self");
 
         // Assert
         link.Href.Should().Be("https://localhost/stories");
@@ -64,13 +65,13 @@ public class LinkServiceTests
     public void Create_WhenMethodProvided_UsesProvidedMethod()
     {
         // Arrange
-        var linkGenerator = new StubLinkGenerator("https://localhost/stories/123");
-        var httpContextAccessor = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
+        StubLinkGenerator linkGenerator = new("https://localhost/stories/123");
+        HttpContextAccessor httpContextAccessor = new() { HttpContext = new DefaultHttpContext() };
 
-        var sut = new LinkService(linkGenerator, httpContextAccessor);
+        LinkService sut = new(linkGenerator, httpContextAccessor);
 
         // Act
-        var link = sut.Create("stories-get", "self", HttpMethods.Post);
+        LinkItem link = sut.Create("stories-get", "self", HttpMethods.Post);
 
         // Assert
         link.Method.Should().Be(HttpMethods.Post);
@@ -80,14 +81,14 @@ public class LinkServiceTests
     public void CreateGeneric_UsesEndpointNameFromType()
     {
         // Arrange
-        var linkGenerator = new StubLinkGenerator("https://localhost/fake-endpoint");
-        var httpContext = new DefaultHttpContext();
-        var httpContextAccessor = new HttpContextAccessor { HttpContext = httpContext };
+        StubLinkGenerator linkGenerator = new("https://localhost/fake-endpoint");
+        DefaultHttpContext httpContext = new();
+        HttpContextAccessor httpContextAccessor = new() { HttpContext = httpContext };
 
-        var sut = new LinkService(linkGenerator, httpContextAccessor);
+        LinkService sut = new(linkGenerator, httpContextAccessor);
 
         // Act
-        var link = sut.Create<FakeEndpoint>("self");
+        LinkItem link = sut.Create<FakeEndpoint>("self");
 
         // Assert
         link.Href.Should().Be("https://localhost/fake-endpoint");
@@ -101,23 +102,23 @@ public class LinkServiceTests
     public void Create_WhenValuesProvided_ForwardsValuesToRouteDictionary()
     {
         // Arrange
-        var linkGenerator = new StubLinkGenerator("https://localhost/stories/123");
-        var httpContextAccessor = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
-        var sut = new LinkService(linkGenerator, httpContextAccessor);
+        StubLinkGenerator linkGenerator = new("https://localhost/stories/123");
+        HttpContextAccessor httpContextAccessor = new() { HttpContext = new DefaultHttpContext() };
+        LinkService sut = new(linkGenerator, httpContextAccessor);
 
-        var values = new[]
-        {
+        KeyValuePair<string, string?>[] values =
+        [
             new KeyValuePair<string, string?>("id", "123"),
             new KeyValuePair<string, string?>("sort", "title")
-        };
+        ];
 
         // Act
         _ = sut.Create("stories-get", "self", values: values);
 
         // Assert
         linkGenerator.LastValues.Should().NotBeNull();
-        linkGenerator.LastValues!["id"].Should().Be("123");
-        linkGenerator.LastValues!["sort"].Should().Be("title");
+        linkGenerator.LastValues["id"].Should().Be("123");
+        linkGenerator.LastValues["sort"].Should().Be("title");
     }
 
     private sealed class StubLinkGenerator(string? uriToReturn) : LinkGenerator

@@ -1,8 +1,8 @@
 using Microsoft.CodeAnalysis;
 
-using NJsonSchema.CodeGeneration.CSharp;
-
 using Newtonsoft.Json;
+
+using NJsonSchema.CodeGeneration.CSharp;
 
 using NSwag;
 using NSwag.CodeGeneration.CSharp;
@@ -22,11 +22,11 @@ public sealed class OpenApiClientGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var openApiFiles = context.AdditionalTextsProvider
+        IncrementalValuesProvider<OpenApiClientInput> openApiFiles = context.AdditionalTextsProvider
             .Where(static file => string.Equals(Path.GetFileName(file.Path), "openapi.json", StringComparison.OrdinalIgnoreCase))
             .Select(static (file, cancellationToken) =>
             {
-                var source = file.GetText(cancellationToken)?.ToString();
+                string? source = file.GetText(cancellationToken)?.ToString();
                 return string.IsNullOrWhiteSpace(source)
                     ? null
                     : new OpenApiClientInput(file.Path, source!);
@@ -41,12 +41,13 @@ public sealed class OpenApiClientGenerator : IIncrementalGenerator
     {
         try
         {
-            var document = OpenApiDocument
+            OpenApiDocument document = OpenApiDocument
                 .FromJsonAsync(input.Source, context.CancellationToken)
                 .GetAwaiter()
                 .GetResult();
 
-            var settings = new CSharpClientGeneratorSettings
+            CSharpClientGeneratorSettings settings = new()
+
             {
                 ClassName = "FictionApiClient",
                 UseBaseUrl = false,
@@ -59,11 +60,11 @@ public sealed class OpenApiClientGenerator : IIncrementalGenerator
                 }
             };
 
-            var typeResolver = new CustomFormatTypeResolver(settings.CSharpGeneratorSettings);
+            CustomFormatTypeResolver typeResolver = new(settings.CSharpGeneratorSettings);
             typeResolver.RegisterSchemaDefinitions(document.Definitions);
 
-            var generator = new CSharpClientGenerator(document, settings, typeResolver);
-            var code = generator.GenerateFile();
+            CSharpClientGenerator generator = new(document, settings, typeResolver);
+            string code = generator.GenerateFile();
 
             context.AddSource("FictionApiClient.g.cs", code);
         }

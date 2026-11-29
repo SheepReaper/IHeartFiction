@@ -1,8 +1,9 @@
 using System.Diagnostics;
 
-using Microsoft.EntityFrameworkCore;
-
 using IHFiction.Data.Contexts;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace IHFiction.MigrationService;
 
@@ -11,12 +12,11 @@ internal sealed class Worker(IServiceProvider serviceProvider, IHostApplicationL
     public const string ActivitySourceName = "IHFiction.MigrationService";
     private async Task ExecuteMigrationsAsync(ActivitySource activitySource, CancellationToken cancellationToken)
     {
-        using var activity = activitySource.StartActivity("Migrating database", ActivityKind.Internal, null);
-
+        using Activity? activity = activitySource.StartActivity("Migrating database", ActivityKind.Internal, null);
         try
         {
-            await using var scope = serviceProvider.CreateAsyncScope();
-            await using var dbContext = scope.ServiceProvider.GetRequiredService<FictionDbContext>();
+            await using AsyncServiceScope scope = serviceProvider.CreateAsyncScope();
+            await using FictionDbContext dbContext = scope.ServiceProvider.GetRequiredService<FictionDbContext>();
 
             await RunMigrationsAsync(dbContext, cancellationToken);
         }
@@ -39,7 +39,7 @@ internal sealed class Worker(IServiceProvider serviceProvider, IHostApplicationL
 
     private static async Task RunMigrationsAsync(FictionDbContext dbContext, CancellationToken stoppingToken)
     {
-        var strategy = dbContext.Database.CreateExecutionStrategy();
+        IExecutionStrategy strategy = dbContext.Database.CreateExecutionStrategy();
 
         await strategy.ExecuteAsync(async () => await dbContext.Database.MigrateAsync(stoppingToken));
     }

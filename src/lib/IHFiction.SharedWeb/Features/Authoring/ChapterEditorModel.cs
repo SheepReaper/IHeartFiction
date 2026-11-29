@@ -25,7 +25,12 @@ public class ChapterEditorModel : INotifyPropertyChanged
     {
         get; set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
         }
@@ -35,7 +40,12 @@ public class ChapterEditorModel : INotifyPropertyChanged
     {
         get; set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
         }
@@ -45,7 +55,12 @@ public class ChapterEditorModel : INotifyPropertyChanged
     {
         get; set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
         }
@@ -55,7 +70,12 @@ public class ChapterEditorModel : INotifyPropertyChanged
     {
         get; set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
+
             field = value;
             OnPropertyChanged();
         }
@@ -65,11 +85,19 @@ public class ChapterEditorModel : INotifyPropertyChanged
     {
         get; set
         {
-            if (value == field) return;
+            if (value == field)
+            {
+                return;
+            }
+
 
             field = value;
 
-            if (_suppressDirty) return;
+            if (_suppressDirty)
+            {
+                return;
+            }
+
 
             DirtyStateChanged?.Invoke(this, new(field));
         }
@@ -106,8 +134,17 @@ public class ChapterEditorModel : INotifyPropertyChanged
 
         PropertyChanged += (sender, args) =>
         {
-            if (_suppressDirty) return;
-            if (!Dirty) Dirty = true;
+            if (_suppressDirty)
+            {
+                return;
+            }
+
+
+            if (!Dirty)
+            {
+                Dirty = true;
+            }
+
         };
     }
 
@@ -122,7 +159,9 @@ public class ChapterEditorModel : INotifyPropertyChanged
         DateTime? contentUpdatedAt,
         int order = 0,
         bool isPublished = false
-    ) => new(
+    )
+    {
+        return new(
         chapterId,
         title,
         chapterUpdatedAt,
@@ -134,16 +173,26 @@ public class ChapterEditorModel : INotifyPropertyChanged
         order,
         isPublished
     )
-    {
-        _suppressDirty = false
-    };
+        {
+            _suppressDirty = false
+        };
+    }
 
-    public static ChapterEditorModel Create() => new(null, null, null, null, null, null, null, null, 0, false)
+
+    public static ChapterEditorModel Create()
     {
-        _suppressDirty = false
-    };
-    
-    public IAsyncDisposable SuppressDirty() => new SuppressDirtyContext(this);
+        return new(null, null, null, null, null, null, null, null, 0, false)
+        {
+            _suppressDirty = false
+        };
+    }
+
+
+    public IAsyncDisposable SuppressDirty()
+    {
+        return new SuppressDirtyContext(this);
+    }
+
 
     private sealed class SuppressDirtyContext : IAsyncDisposable
     {

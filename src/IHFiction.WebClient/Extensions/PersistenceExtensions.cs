@@ -1,46 +1,58 @@
+using IHFiction.Data;
+using IHFiction.Data.Contexts;
+
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
-
-using IHFiction.Data;
-using IHFiction.Data.Contexts;
 
 namespace IHFiction.WebClient.Extensions;
 
 internal static class PersistenceExtensions
 {
-    public static IHostApplicationBuilder AddPersistenceServices(this IHostApplicationBuilder builder)
+    extension(IHostApplicationBuilder builder)
     {
-        builder.AddNpgsqlDbContext<FictionDbContext>(
-            "fiction-db",
-            configureDbContextOptions: (options) => options
-                .UseNpgsql(options => options.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Application))
-                .UseSnakeCaseNamingConvention());
-
-        var dataProtection = builder.Services.AddDataProtection()
-            .SetApplicationName("IHFiction.WebClient");
-
-        if (builder.Environment.IsProduction())
+        public IHostApplicationBuilder AddPersistenceServices()
         {
-            dataProtection.PersistKeysToDbContext<FictionDbContext>();
+            builder.AddNpgsqlDbContext<FictionDbContext>(
+                "fiction-db",
+                configureDbContextOptions: static (options) => options
+                    .UseNpgsql(static options => options.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Application))
+                    .UseSnakeCaseNamingConvention());
+
+            IDataProtectionBuilder dataProtection = builder.Services.AddDataProtection()
+                .SetApplicationName("IHFiction.WebClient");
+
+            if (builder.Environment.IsProduction())
+            {
+                dataProtection.PersistKeysToDbContext<FictionDbContext>();
+            }
+            else
+            {
+                string userDataDirectory = OperatingSystem.IsWindows()
+                    ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+                    : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (string.IsNullOrWhiteSpace(userDataDirectory))
+                {
+
+                    throw new InvalidOperationException("A user data directory is required to persist Data Protection keys.");
+                }
+
+
+                DirectoryInfo keyDirectory = OperatingSystem.IsWindows()
+                    ? new DirectoryInfo(Path.Combine(userDataDirectory, "ASP.NET", "DataProtection-Keys"))
+                    : new DirectoryInfo(Path.Combine(userDataDirectory, ".aspnet", "DataProtection-Keys"));
+                dataProtection.PersistKeysToFileSystem(keyDirectory);
+
+                if (OperatingSystem.IsWindows())
+                {
+
+                    dataProtection.ProtectKeysWithDpapi();
+                }
+
+            }
+
+            return builder;
         }
-        else
-        {
-            var userDataDirectory = OperatingSystem.IsWindows()
-                ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
-                : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            if (string.IsNullOrWhiteSpace(userDataDirectory))
-                throw new InvalidOperationException("A user data directory is required to persist Data Protection keys.");
-
-            var keyDirectory = OperatingSystem.IsWindows()
-                ? new DirectoryInfo(Path.Combine(userDataDirectory, "ASP.NET", "DataProtection-Keys"))
-                : new DirectoryInfo(Path.Combine(userDataDirectory, ".aspnet", "DataProtection-Keys"));
-            dataProtection.PersistKeysToFileSystem(keyDirectory);
-
-            if (OperatingSystem.IsWindows())
-                dataProtection.ProtectKeysWithDpapi();
-        }
-
-        return builder;
     }
+
 }

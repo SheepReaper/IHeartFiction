@@ -8,6 +8,7 @@ using Markdig;
 
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -18,10 +19,11 @@ public sealed class MarkdownStoryReaderRenderingTests
     [Fact]
     public async Task RenderAsync_IncludesCompleteBodyNotesAndNavigationWithoutLoadingState()
     {
-        var storyId = Ulid.NewUlid();
-        var chapterId = Ulid.NewUlid();
-        var nextChapterId = Ulid.NewUlid();
-        var meta = new LinkedOfGetPublishedWorkMetaResponse
+        Ulid storyId = Ulid.NewUlid();
+        Ulid chapterId = Ulid.NewUlid();
+        Ulid nextChapterId = Ulid.NewUlid();
+        LinkedOfGetPublishedWorkMetaResponse meta = new()
+
         {
             Id = chapterId,
             Title = "Chapter One",
@@ -38,7 +40,8 @@ public sealed class MarkdownStoryReaderRenderingTests
             ],
             Links = []
         };
-        var content = new LinkedOfGetPublishedWorkContentResponse
+        LinkedOfGetPublishedWorkContentResponse content = new()
+
         {
             Id = chapterId,
             Title = "Chapter One",
@@ -52,19 +55,19 @@ public sealed class MarkdownStoryReaderRenderingTests
             Links = []
         };
 
-        var services = new ServiceCollection()
+        ServiceProvider services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IPublishedWorkReader>(new FakePublishedWorkReader(content))
             .AddTransient<MarkdownReaderService>()
             .AddSingleton(new MarkdownPipelineBuilder().Build())
             .BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(
+        await using HtmlRenderer renderer = new(
             services,
             services.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<MarkdownStoryReader>(
+            HtmlRootComponent component = await renderer.RenderComponentAsync<MarkdownStoryReader>(
                 ParameterView.FromDictionary(new Dictionary<string, object?>
                 {
                     [nameof(MarkdownStoryReader.WorkId)] = chapterId.ToString(),
@@ -91,10 +94,11 @@ public sealed class MarkdownStoryReaderRenderingTests
         string expectedItemText,
         string unexpectedItemText)
     {
-        var storyId = Ulid.NewUlid();
-        var chapter1Id = Ulid.NewUlid();
-        var chapter2Id = Ulid.NewUlid();
-        var meta = new LinkedOfGetPublishedWorkMetaResponse
+        Ulid storyId = Ulid.NewUlid();
+        Ulid chapter1Id = Ulid.NewUlid();
+        Ulid chapter2Id = Ulid.NewUlid();
+        LinkedOfGetPublishedWorkMetaResponse meta = new()
+
         {
             Id = chapter2Id,
             Title = "Chapter Two",
@@ -112,7 +116,8 @@ public sealed class MarkdownStoryReaderRenderingTests
             ],
             Links = []
         };
-        var content = new LinkedOfGetPublishedWorkContentResponse
+        LinkedOfGetPublishedWorkContentResponse content = new()
+
         {
             Id = chapter2Id,
             Title = "Chapter Two",
@@ -124,19 +129,19 @@ public sealed class MarkdownStoryReaderRenderingTests
             Links = []
         };
 
-        var services = new ServiceCollection()
+        ServiceProvider services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IPublishedWorkReader>(new FakePublishedWorkReader(content))
             .AddTransient<MarkdownReaderService>()
             .AddSingleton(new MarkdownPipelineBuilder().Build())
             .BuildServiceProvider();
-        await using var renderer = new HtmlRenderer(
+        await using HtmlRenderer renderer = new(
             services,
             services.GetRequiredService<ILoggerFactory>());
 
-        var html = await renderer.Dispatcher.InvokeAsync(async () =>
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            var component = await renderer.RenderComponentAsync<MarkdownStoryReader>(
+            HtmlRootComponent component = await renderer.RenderComponentAsync<MarkdownStoryReader>(
                 ParameterView.FromDictionary(new Dictionary<string, object?>
                 {
                     [nameof(MarkdownStoryReader.WorkId)] = chapter2Id.ToString(),
@@ -156,13 +161,19 @@ public sealed class MarkdownStoryReaderRenderingTests
         public ValueTask<Result<LinkedOfGetPublishedWorkMetaResponse>> GetPublishedWorkMetaAsync(
             Ulid id,
             string? fields = null,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(Result.Failure<LinkedOfGetPublishedWorkMetaResponse>(DomainError.NotFound));
+            CancellationToken cancellationToken = default)
+        {
+            return ValueTask.FromResult(Result.Failure<LinkedOfGetPublishedWorkMetaResponse>(DomainError.NotFound));
+        }
+
 
         public ValueTask<Result<LinkedOfGetPublishedWorkContentResponse>> GetPublishedWorkContentAsync(
             Ulid id,
             string? fields = null,
-            CancellationToken cancellationToken = default) =>
-            ValueTask.FromResult(Result.Success(content));
+            CancellationToken cancellationToken = default)
+        {
+            return ValueTask.FromResult(Result.Success(content));
+        }
+
     }
 }

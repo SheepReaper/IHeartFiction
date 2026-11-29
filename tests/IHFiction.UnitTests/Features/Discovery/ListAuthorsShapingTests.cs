@@ -1,3 +1,5 @@
+using System.Dynamic;
+
 using FluentAssertions;
 
 using IHFiction.FictionApi.Features.Discovery;
@@ -15,24 +17,24 @@ public class ListAuthorsShapingTests
     public void WithLinks_And_ShapeData_Flattens_LinkedPagedCollection()
     {
         // Arrange - create a couple of ListAuthorsItem instances
-        var item1 = new ListAuthors.ListAuthorsItem(Ulid.NewUlid(), "Alice", null, "bio1", DateTime.UtcNow, DateTime.UtcNow, 2, 1);
-        var item2 = new ListAuthors.ListAuthorsItem(Ulid.NewUlid(), "Bob", null, "bio2", DateTime.UtcNow, DateTime.UtcNow, 3, 2);
+        ListAuthors.ListAuthorsItem item1 = new(Ulid.NewUlid(), "Alice", null, "bio1", DateTime.UtcNow, DateTime.UtcNow, 2, 1);
+        ListAuthors.ListAuthorsItem item2 = new(Ulid.NewUlid(), "Bob", null, "bio2", DateTime.UtcNow, DateTime.UtcNow, 3, 2);
 
         // Build a simple IQueryable over the items
-        var items = new[] { item1, item2 }.AsQueryable();
+        IQueryable<ListAuthors.ListAuthorsItem> items = new[] { item1, item2 }.AsQueryable();
 
         // Create a paged collection wrapper (TotalCount = 2, page=1, pageSize=10)
-        var paged = new PagedCollection<ListAuthors.ListAuthorsItem>(items, 2, 1, 10);
+        PagedCollection<ListAuthors.ListAuthorsItem> paged = new(items, 2, 1, 10);
 
         // Construct Linked<item> for each item and a collection-level links list
-        var itemLinksQueryable = items.Select(e => new Linked<ListAuthors.ListAuthorsItem>(
+        IQueryable<Linked<ListAuthors.ListAuthorsItem>> itemLinksQueryable = items.Select(static e => new Linked<ListAuthors.ListAuthorsItem>(
             e,
             new[] { new LinkItem($"/authors/{e.Id}", "self", HttpMethods.Get) }
         ));
 
-        var collectionLinks = new[] { new LinkItem("/authors", "self", HttpMethods.Get) };
+        LinkItem[] collectionLinks = [new LinkItem("/authors", "self", HttpMethods.Get)];
 
-        var linked = new LinkedPagedCollection<ListAuthors.ListAuthorsItem>(
+        LinkedPagedCollection<ListAuthors.ListAuthorsItem> linked = new(
             itemLinksQueryable,
             paged.TotalCount,
             paged.CurrentPage,
@@ -40,8 +42,8 @@ public class ListAuthorsShapingTests
             collectionLinks);
 
         // Act - shape the linked paged collection. Use the object-based overload so root-level LinkedPagedCollection is shaped as an object
-        var shaped = DataShapingService.ShapeData(linked, null);
-        var dict = (IDictionary<string, object?>)shaped;
+        ExpandoObject shaped = DataShapingService.ShapeData(linked, null);
+        IDictionary<string, object?> dict = shaped;
 
         // Assert - collection-level properties exist
         dict.Should().ContainKey("Data");
@@ -52,50 +54,50 @@ public class ListAuthorsShapingTests
         (dict.ContainsKey("links") || dict.ContainsKey("Links")).Should().BeTrue();
 
         // Assert - Data is an enumerable of shaped items
-        var data = dict["Data"] as IEnumerable<object>;
+        IEnumerable<object>? data = dict["Data"] as IEnumerable<object>;
         data.Should().NotBeNull();
-        var dataList = data!.ToList();
+        List<object> dataList = [.. data!];
         dataList.Should().HaveCount(2);
 
         // Each item should be an ExpandoObject with item properties and links
-        foreach (var obj in dataList)
+        foreach (object obj in dataList)
         {
-            var itemDict = (IDictionary<string, object?>)obj!;
+            IDictionary<string, object?> itemDict = (IDictionary<string, object?>)obj!;
             itemDict.Should().ContainKey("Id");
             itemDict.Should().ContainKey("Name");
             itemDict.Should().ContainKey("links");
-            var itemLinks = (IEnumerable<LinkItem>)itemDict["links"]!;
+            IEnumerable<LinkItem> itemLinks = (IEnumerable<LinkItem>)itemDict["links"]!;
             itemLinks.Should().ContainSingle();
         }
 
         // verify collection-level links content
-        var collectionLinksObj = dict.ContainsKey("links") ? dict["links"] : dict["Links"];
+        object? collectionLinksObj = dict.ContainsKey("links") ? dict["links"] : dict["Links"];
         collectionLinksObj.Should().BeAssignableTo<IEnumerable<LinkItem>>();
-        var collLinks = ((IEnumerable<LinkItem>)collectionLinksObj!).ToList();
+        List<LinkItem> collLinks = [.. (IEnumerable<LinkItem>)collectionLinksObj!];
         collLinks.Should().ContainSingle();
     }
 
     [Fact]
     public void ShapeData_WithItemFields_PreservesEnvelopeAndShapesEachItem()
     {
-        var item = new ListAuthors.ListAuthorsItem(
+        ListAuthors.ListAuthorsItem item = new(
             Ulid.NewUlid(), "Alice", null, "bio", DateTime.UtcNow, DateTime.UtcNow, 2, 1);
-        var linkedItem = new Linked<ListAuthors.ListAuthorsItem>(
+        Linked<ListAuthors.ListAuthorsItem> linkedItem = new(
             item,
             [new LinkItem($"/authors/{item.Id}", "self", HttpMethods.Get)]);
-        var linked = new LinkedPagedCollection<ListAuthors.ListAuthorsItem>(
+        LinkedPagedCollection<ListAuthors.ListAuthorsItem> linked = new(
             new[] { linkedItem }.AsQueryable(),
             1,
             1,
             10,
             [new LinkItem("/authors", "self", HttpMethods.Get)]);
 
-        var shaped = DataShapingService.ShapeData(linked, "id,name");
-        var envelope = (IDictionary<string, object?>)shaped;
+        ExpandoObject shaped = DataShapingService.ShapeData(linked, "id,name");
+        IDictionary<string, object?> envelope = shaped;
 
         envelope.Should().ContainKeys("Data", "TotalCount", "CurrentPage", "PageSize", "TotalPages");
-        var shapedItem = ((IEnumerable<object>)envelope["Data"]!).Single();
-        var fields = (IDictionary<string, object?>)shapedItem;
+        object shapedItem = ((IEnumerable<object>)envelope["Data"]!).Single();
+        IDictionary<string, object?> fields = (IDictionary<string, object?>)shapedItem;
         fields.Keys.Should().BeEquivalentTo("Id", "Name", "links");
     }
 }

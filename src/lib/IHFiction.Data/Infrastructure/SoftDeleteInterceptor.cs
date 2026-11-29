@@ -1,7 +1,8 @@
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-
 using IHFiction.SharedKernel.Entities;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace IHFiction.Data.Infrastructure;
 
@@ -16,13 +17,13 @@ public sealed class SoftDeleteInterceptor(TimeProvider dt) : SaveChangesIntercep
             return base.SavingChangesAsync(eventData, result, cancellationToken);
         }
 
-        var deletableEntries = eventData
+        IEnumerable<EntityEntry<ISoftDeletable>> deletableEntries = eventData
             .Context
             .ChangeTracker
             .Entries<ISoftDeletable>()
             .Where(e => e.State == EntityState.Deleted);
 
-        foreach (var entry in deletableEntries)
+        foreach (EntityEntry<ISoftDeletable>? entry in deletableEntries)
         {
             entry.State = EntityState.Modified;
             entry.Entity.DeletedAt = dt.GetUtcNow().UtcDateTime;

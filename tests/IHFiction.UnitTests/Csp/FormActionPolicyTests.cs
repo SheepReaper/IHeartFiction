@@ -27,7 +27,7 @@ public sealed class FormActionPolicyTests
     public async Task IdentityProviderFormActions_AreLimitedToAuthenticatedHtmlDocuments(
         bool authenticated, string contentType, bool allowsIdentityProvider)
     {
-        var builder = WebApplication.CreateBuilder();
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Configuration["AllowedHosts"] = "*";
         builder.Configuration["OidcAuthority"] = "https://auth.example.test/realms/fiction";
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -35,7 +35,7 @@ public sealed class FormActionPolicyTests
         builder.Services.Configure<DisqusOptions>(o => o.ShortName = "example");
         builder.Services.AddAuthentication("cookie").AddCookie("cookie");
         builder.Services.AddCspProvider();
-        await using var app = builder.Build();
+        await using WebApplication app = builder.Build();
         app.UseCsp();
         app.UseAuthentication();
         app.MapGet("/sign-in", async (HttpContext context) =>
@@ -45,21 +45,21 @@ public sealed class FormActionPolicyTests
             return Results.NoContent();
         });
         app.MapGet("/document", () => Results.Content("document", contentType));
-        var cancellationToken = TestContext.Current.CancellationToken;
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await app.StartAsync(cancellationToken);
-        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
-        using var handler = new HttpClientHandler();
-        using var client = new HttpClient(handler) { BaseAddress = new Uri(address) };
+        string address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        using HttpClientHandler handler = new();
+        using HttpClient client = new(handler) { BaseAddress = new Uri(address) };
         if (authenticated)
         {
-            using var signIn = await client.GetAsync("/sign-in", cancellationToken);
+            using HttpResponseMessage signIn = await client.GetAsync("/sign-in", cancellationToken);
             Assert.True(signIn.IsSuccessStatusCode);
         }
 
-        using var response = await client.GetAsync("/document", cancellationToken);
+        using HttpResponseMessage response = await client.GetAsync("/document", cancellationToken);
         Assert.True(response.IsSuccessStatusCode);
-        var policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
-        var formAction = policy.Split(';').Single(d => d.TrimStart().StartsWith("form-action ", StringComparison.Ordinal)).Trim();
+        string policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+        string formAction = policy.Split(';').Single(d => d.TrimStart().StartsWith("form-action ", StringComparison.Ordinal)).Trim();
         Assert.Equal(allowsIdentityProvider ? "form-action 'self' https://auth.example.test" : "form-action 'self'", formAction);
         Assert.Contains("frame-ancestors 'self';", policy);
     }

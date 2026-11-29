@@ -66,18 +66,22 @@ public partial class StoryEditorService
         get;
         private set
         {
-            if (field == value) return;
+            if (field == value)
+            {
+                return;
+            }
 
-            var oldStory = field;
+
+            StoryEditorModel? oldStory = field;
             field = value;
 
             ClearPendingCoverState();
 
-            if (oldStory is not null)
-                oldStory.DirtyStateChanged -= OnDirtyStateChanged;
+            oldStory?.DirtyStateChanged -= OnDirtyStateChanged;
 
-            if (value is not null)
-                value.DirtyStateChanged += OnDirtyStateChanged;
+
+            value?.DirtyStateChanged += OnDirtyStateChanged;
+
 
             StoryChanged?.Invoke(this, new(oldStory, value));
         }
@@ -88,16 +92,20 @@ public partial class StoryEditorService
         get;
         private set
         {
-            if (field == value) return;
+            if (field == value)
+            {
+                return;
+            }
 
-            var oldBook = field;
+
+            BookEditorModel? oldBook = field;
             field = value;
 
-            if (oldBook is not null)
-                oldBook.DirtyStateChanged -= OnDirtyStateChanged;
+            oldBook?.DirtyStateChanged -= OnDirtyStateChanged;
 
-            if (value is not null)
-                value.DirtyStateChanged += OnDirtyStateChanged;
+
+            value?.DirtyStateChanged += OnDirtyStateChanged;
+
 
             BookChanged?.Invoke(this, new(oldBook, value));
         }
@@ -108,16 +116,20 @@ public partial class StoryEditorService
         get;
         private set
         {
-            if (field == value) return;
+            if (field == value)
+            {
+                return;
+            }
 
-            var oldChapter = field;
+
+            ChapterEditorModel? oldChapter = field;
             field = value;
 
-            if (oldChapter is not null)
-                oldChapter.DirtyStateChanged -= OnDirtyStateChanged;
-                
-            if (value is not null)
-                value.DirtyStateChanged += OnDirtyStateChanged;
+            oldChapter?.DirtyStateChanged -= OnDirtyStateChanged;
+
+
+            value?.DirtyStateChanged += OnDirtyStateChanged;
+
 
             ChapterChanged?.Invoke(this, new(oldChapter, value));
         }
@@ -143,8 +155,8 @@ public partial class StoryEditorService
             return Errors.InvalidCoverType;
         }
 
-        await using var stream = file.OpenReadStream(StoryCoverRules.MaxFileSizeBytes, cancellationToken);
-        await using var memoryStream = new MemoryStream();
+        await using Stream stream = file.OpenReadStream(StoryCoverRules.MaxFileSizeBytes, cancellationToken);
+        await using MemoryStream memoryStream = new();
         await stream.CopyToAsync(memoryStream, cancellationToken);
 
         PendingCoverContent = memoryStream.ToArray();

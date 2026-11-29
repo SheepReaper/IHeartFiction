@@ -10,7 +10,7 @@ public sealed class LinkedConverter<T> : JsonConverter<Linked<T>>
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        using var doc = JsonDocument.ParseValue(ref reader);
+        using JsonDocument doc = JsonDocument.ParseValue(ref reader);
 
         IEnumerable<LinkItem>? links = null;
 
@@ -20,7 +20,7 @@ public sealed class LinkedConverter<T> : JsonConverter<Linked<T>>
         {
             utf8.WriteStartObject();
 
-            foreach (var p in doc.RootElement.EnumerateObject())
+            foreach (JsonProperty p in doc.RootElement.EnumerateObject())
             {
                 if (p.NameEquals(options.PropertyNamingPolicy?.ConvertName(nameof(ILinks.Links)) ?? nameof(ILinks.Links)))
                 {
@@ -34,8 +34,8 @@ public sealed class LinkedConverter<T> : JsonConverter<Linked<T>>
             utf8.WriteEndObject();
         }
 
-        var json = Encoding.UTF8.GetString(objWriter.ToArray());
-        var value = JsonSerializer.Deserialize<T>(json, options)!;
+        string json = Encoding.UTF8.GetString(objWriter.ToArray());
+        T value = JsonSerializer.Deserialize<T>(json, options)!;
 
         return new Linked<T>(value, links ?? []);
     }
@@ -48,11 +48,15 @@ public sealed class LinkedConverter<T> : JsonConverter<Linked<T>>
 
         writer.WriteStartObject();
 
-        var inner = JsonSerializer.SerializeToElement(value.Value, options);
+        JsonElement inner = JsonSerializer.SerializeToElement(value.Value, options);
 
-        foreach (var p in inner.EnumerateObject()) p.WriteTo(writer);
+        foreach (JsonProperty p in inner.EnumerateObject())
+        {
+            p.WriteTo(writer);
+        }
 
-        var name = options.PropertyNamingPolicy?.ConvertName(nameof(ILinks.Links)) ?? nameof(ILinks.Links);
+
+        string name = options.PropertyNamingPolicy?.ConvertName(nameof(ILinks.Links)) ?? nameof(ILinks.Links);
 
         writer.WritePropertyName(name);
 

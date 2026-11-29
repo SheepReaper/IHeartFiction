@@ -13,7 +13,7 @@ public sealed class AgentSkillsEndpointTests
         AgentSkillsCatalog.ReadContentSkillType.Should().Be("skill-md");
         AgentSkillsCatalog.ReadContentSkillRelativeUrl.Should().Be("/.well-known/agent-skills/read-iheartfiction-content/SKILL.md");
 
-        var doc = AgentSkillsCatalog.CreateDiscoveryDocument();
+        AgentSkillsDiscoveryDocument doc = AgentSkillsCatalog.CreateDiscoveryDocument();
         doc.Skills.Should().ContainSingle();
         doc.Skills[0].Name.Should().Be("read-iheartfiction-content");
         doc.Skills[0].Type.Should().Be("skill-md");

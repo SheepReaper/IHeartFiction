@@ -10,9 +10,13 @@ public class User : DomainUlidEntityWithTimestamp, ISoftDeletable
 
     public DateTime? DeletedAt { get; set; }
 
-    public static User FromUserId(Guid userId, string? displayName = null) => new()
+    public static User FromUserId(Guid userId, string? displayName = null)
     {
-        UserId = userId,
-        Name = displayName ?? $"Unknown User {userId}"
-    };
+        return new()
+        {
+            UserId = userId,
+            Name = displayName ?? $"Unknown User {userId}"
+        };
+    }
+
 }

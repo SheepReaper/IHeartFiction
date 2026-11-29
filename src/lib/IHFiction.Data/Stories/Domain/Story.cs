@@ -12,14 +12,11 @@ public sealed class Story : Work
 
     public ObjectId? WorkBodyId { get; set; }
 
-    private IList<Chapter>? _chapters;
-    public IList<Chapter> Chapters => _chapters ??= [];
+    public IList<Chapter> Chapters { get; } = [];
 
-    private IList<Book>? _books;
-    public IList<Book> Books => _books ??= [];
+    public IList<Book> Books { get; } = [];
 
-    private ICollection<Anthology>? _anthologies;
-    public ICollection<Anthology> Anthologies => _anthologies ??= [];
+    public ICollection<Anthology> Anthologies { get; } = [];
 
     public bool HasContent => WorkBodyId?.Timestamp != default;
     public bool HasCoverImage => Cover is not null;

@@ -1,5 +1,6 @@
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Features.Discovery;
+
 namespace IHFiction.UnitTests.Features.Discovery;
 
 /// <summary>
@@ -12,15 +13,15 @@ public class GetStoryTests
     public void GetStoryResponse_CanBeCreated()
     {
         // Arrange
-        var id = Ulid.NewUlid();
-        var ownerId = Ulid.NewUlid();
-        var authorId = Ulid.NewUlid();
-        var now = DateTime.UtcNow;
-        var authors = new[] { new GetPublishedStory.StoryAuthor(authorId, "Test Author") };
-        var tags = new[] { new GetPublishedStory.StoryTag("Genre", null, "Fantasy") };
+        Ulid id = Ulid.NewUlid();
+        Ulid ownerId = Ulid.NewUlid();
+        Ulid authorId = Ulid.NewUlid();
+        DateTime now = DateTime.UtcNow;
+        GetPublishedStory.StoryAuthor[] authors = [new GetPublishedStory.StoryAuthor(authorId, "Test Author")];
+        GetPublishedStory.StoryTag[] tags = [new GetPublishedStory.StoryTag("Genre", null, "Fantasy")];
 
         // Act
-        var response = new GetPublishedStory.GetPublishedStoryResponse(
+        GetPublishedStory.GetPublishedStoryResponse response = new(
             id,
             "Test Story",
             "Test Description",
@@ -55,11 +56,11 @@ public class GetStoryTests
     public void StoryAuthor_CanBeCreated()
     {
         // Arrange
-        var id = Ulid.NewUlid();
-        var name = "Test Author";
+        Ulid id = Ulid.NewUlid();
+        string name = "Test Author";
 
         // Act
-        var author = new GetPublishedStory.StoryAuthor(id, name);
+        GetPublishedStory.StoryAuthor author = new(id, name);
 
         // Assert
         Assert.Equal(id, author.Id);
@@ -70,14 +71,14 @@ public class GetStoryTests
     public void GetStoryResponse_WithEmptyCollections_WorksCorrectly()
     {
         // Arrange
-        var id = Ulid.NewUlid();
-        var ownerId = Ulid.NewUlid();
-        var now = DateTime.UtcNow;
-        var emptyAuthors = Array.Empty<GetPublishedStory.StoryAuthor>();
-        var emptyTags = Array.Empty<GetPublishedStory.StoryTag>();
+        Ulid id = Ulid.NewUlid();
+        Ulid ownerId = Ulid.NewUlid();
+        DateTime now = DateTime.UtcNow;
+        GetPublishedStory.StoryAuthor[] emptyAuthors = Array.Empty<GetPublishedStory.StoryAuthor>();
+        GetPublishedStory.StoryTag[] emptyTags = Array.Empty<GetPublishedStory.StoryTag>();
 
         // Act
-        var response = new GetPublishedStory.GetPublishedStoryResponse(
+        GetPublishedStory.GetPublishedStoryResponse response = new(
             id,
             "Test Story",
             "Test Description",
@@ -106,23 +107,23 @@ public class GetStoryTests
     public void GetStoryResponse_WithMultipleAuthorsAndTags_WorksCorrectly()
     {
         // Arrange
-        var id = Ulid.NewUlid();
-        var ownerId = Ulid.NewUlid();
-        var now = DateTime.UtcNow;
-        var authors = new[]
-        {
+        Ulid id = Ulid.NewUlid();
+        Ulid ownerId = Ulid.NewUlid();
+        DateTime now = DateTime.UtcNow;
+        GetPublishedStory.StoryAuthor[] authors =
+        [
             new GetPublishedStory.StoryAuthor(Ulid.NewUlid(), "Author One"),
             new GetPublishedStory.StoryAuthor(Ulid.NewUlid(), "Author Two")
-        };
-        var tags = new[]
-        {
+        ];
+        GetPublishedStory.StoryTag[] tags =
+        [
             new GetPublishedStory.StoryTag("Genre", null, "Fantasy"),
             new GetPublishedStory.StoryTag("Content", "Warning", "Violence"),
             new GetPublishedStory.StoryTag("Rating", null, "Teen")
-        };
+        ];
 
         // Act
-        var response = new GetPublishedStory.GetPublishedStoryResponse(
+        GetPublishedStory.GetPublishedStoryResponse response = new(
             id,
             "Collaborative Story",
             "A story with multiple authors and tags",

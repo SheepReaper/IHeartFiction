@@ -43,14 +43,14 @@ public sealed class NoExcessiveWhitespaceAttribute : ValidationAttribute
             return new ValidationResult("Value must be a string.");
         }
 
-        var trimmedValue = stringValue.Trim();
+        string trimmedValue = stringValue.Trim();
         if (string.IsNullOrEmpty(trimmedValue))
         {
             return ValidationResult.Success;
         }
 
         // Check for excessive consecutive whitespace based on the threshold
-        var isExcessive = MaxConsecutiveWhitespace switch
+        bool isExcessive = MaxConsecutiveWhitespace switch
         {
             >= 5 => ValidationRegexPatterns.ExcessiveWhitespace5Plus().IsMatch(trimmedValue),
             >= 3 => ValidationRegexPatterns.ExcessiveWhitespace3Plus().IsMatch(trimmedValue),
@@ -60,7 +60,7 @@ public sealed class NoExcessiveWhitespaceAttribute : ValidationAttribute
 
         if (isExcessive)
         {
-            var memberName = validationContext.MemberName ?? "field";
+            string memberName = validationContext.MemberName ?? "field";
             return new ValidationResult(
                 FormatErrorMessage(memberName),
                 validationContext.MemberName != null ? [validationContext.MemberName] : null);

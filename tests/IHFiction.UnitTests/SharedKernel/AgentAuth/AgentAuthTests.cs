@@ -18,22 +18,22 @@ public sealed class AgentAuthTests
             BearerMethodsSupported: ["header"],
             ResourceDocumentation: "https://api.iheartfiction.net/auth.md");
 
-        var json = JsonSerializer.Serialize(metadata);
-        using var doc = JsonDocument.Parse(json);
-        var root = doc.RootElement;
+        string json = JsonSerializer.Serialize(metadata);
+        using JsonDocument doc = JsonDocument.Parse(json);
+        JsonElement root = doc.RootElement;
 
         root.GetProperty("resource").GetString().Should().Be("https://api.iheartfiction.net");
         root.GetProperty("authorization_servers").EnumerateArray().First().GetString()
             .Should().Be("https://api.iheartfiction.net");
-        root.GetProperty("scopes_supported").EnumerateArray().Select(e => e.GetString()).Should().Contain("agent.read");
-        root.GetProperty("bearer_methods_supported").EnumerateArray().Select(e => e.GetString()).Should().Contain("header");
+        root.GetProperty("scopes_supported").EnumerateArray().Select(static e => e.GetString()).Should().Contain("agent.read");
+        root.GetProperty("bearer_methods_supported").EnumerateArray().Select(static e => e.GetString()).Should().Contain("header");
         root.GetProperty("resource_documentation").GetString().Should().Be("https://api.iheartfiction.net/auth.md");
     }
 
     [Fact]
     public void AuthMdContent_Generate_DocumentsCompleteIdentityAssertionFlow()
     {
-        var markdown = AuthMdContent.Generate(
+        string markdown = AuthMdContent.Generate(
             "https://api.example.com",
             "https://agents.example.com",
             "https://auth.example.com/realms/fiction");

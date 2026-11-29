@@ -1,21 +1,25 @@
-using Microsoft.EntityFrameworkCore;
-
 using IHFiction.Data.Infrastructure;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace IHFiction.Data;
 
 public static class Extensions
 {
-    public static DbContextOptionsBuilder WithDefaultInterceptors(this DbContextOptionsBuilder options, TimeProvider? dateTime = null)
+    extension(DbContextOptionsBuilder options)
     {
-        ArgumentNullException.ThrowIfNull(options);
+        public DbContextOptionsBuilder WithDefaultInterceptors(TimeProvider? dateTime = null)
+        {
+            ArgumentNullException.ThrowIfNull(options);
 
-        dateTime ??= TimeProvider.System;
+            dateTime ??= TimeProvider.System;
 
-        return options.AddInterceptors(
-            new SoftDeleteInterceptor(dateTime),
-            new UpdatedAtInterceptor(dateTime),
-            new CreatedAtInterceptor(dateTime)
-        );
+            return options.AddInterceptors(
+                new SoftDeleteInterceptor(dateTime),
+                new UpdatedAtInterceptor(dateTime),
+                new CreatedAtInterceptor(dateTime)
+            );
+        }
     }
+
 }

@@ -12,14 +12,14 @@ internal sealed class DataShapingEndpointFilter : IEndpointFilter
 {
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
-        var response = await next(context);
+        object? response = await next(context);
 
         if (response is not IValueHttpResult { Value: { } value and not ExpandoObject })
         {
             return response;
         }
 
-        var shaping = context.Arguments.OfType<IDataShapingSupport>().FirstOrDefault();
+        IDataShapingSupport? shaping = context.Arguments.OfType<IDataShapingSupport>().FirstOrDefault();
         if (shaping is null)
         {
             return response;
@@ -32,8 +32,8 @@ internal sealed class DataShapingEndpointFilter : IEndpointFilter
 
         if (response is IStatusCodeHttpResult { StatusCode: StatusCodes.Status201Created })
         {
-            var location = response.GetType().GetProperty("Location")?.GetValue(response) as string;
-            var shaped = DataShapingService.ShapeObject(value, shaping.Fields);
+            string? location = response.GetType().GetProperty("Location")?.GetValue(response) as string;
+            ExpandoObject shaped = DataShapingService.ShapeObject(value, shaping.Fields);
             return location is not null
                 ? Results.Created(new Uri(location, UriKind.RelativeOrAbsolute), shaped)
                 : Results.Created(string.Empty, shaped);

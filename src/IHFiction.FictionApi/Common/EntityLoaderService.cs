@@ -1,7 +1,7 @@
-using Microsoft.EntityFrameworkCore;
-
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace IHFiction.FictionApi.Common;
 
@@ -33,10 +33,16 @@ internal sealed class EntityLoaderService(FictionDbContext context)
         IQueryable<Story> query = context.Stories;
 
         if (includeDeleted)
+        {
             query = query.IgnoreQueryFilters();
+        }
+
 
         if (asNoTracking)
+        {
             query = query.AsNoTracking();
+        }
+
 
         query = query.Include(s => s.Owner);
 
@@ -56,7 +62,8 @@ internal sealed class EntityLoaderService(FictionDbContext context)
     /// Use LoadStoryWithFullDetailsAsync if you need author social links.
     /// </summary>
     public async Task<Story?> LoadStoryWithAuthorsAsync(
-        Ulid storyId, 
+        Ulid storyId,
+
         bool includeDeleted = false,
         bool asNoTracking = false,
         CancellationToken cancellationToken = default)
@@ -64,10 +71,16 @@ internal sealed class EntityLoaderService(FictionDbContext context)
         IQueryable<Story> query = context.Stories;
 
         if (includeDeleted)
+        {
             query = query.IgnoreQueryFilters();
+        }
+
 
         if (asNoTracking)
+        {
             query = query.AsNoTracking();
+        }
+
 
         query = query
             .Include(s => s.Owner)
@@ -99,10 +112,16 @@ internal sealed class EntityLoaderService(FictionDbContext context)
         IQueryable<Story> query = context.Stories;
 
         if (includeDeleted)
+        {
             query = query.IgnoreQueryFilters();
+        }
+
 
         if (asNoTracking)
+        {
             query = query.AsNoTracking();
+        }
+
 
         query = query
             .Include(s => s.Owner)

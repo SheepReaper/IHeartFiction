@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Notifications.Domain;
 using IHFiction.FictionApi.Common;
@@ -33,14 +34,22 @@ internal sealed class FollowAuthor(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
-        if (userResult.IsFailure) return userResult.DomainError;
+        Result<User> userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
+        if (userResult.IsFailure)
+        {
+            return userResult.DomainError;
+        }
 
-        var exists = await context.Authors.AnyAsync(author => author.Id == id, cancellationToken);
-        if (!exists) return CommonErrors.Author.NotFound;
 
-        var user = userResult.Value;
-        var existing = await context.UserAuthorFollows
+        bool exists = await context.Authors.AnyAsync(author => author.Id == id, cancellationToken);
+        if (!exists)
+        {
+            return CommonErrors.Author.NotFound;
+        }
+
+
+        User user = userResult.Value;
+        UserAuthorFollow? existing = await context.UserAuthorFollows
             .FirstOrDefaultAsync(follow => follow.UserId == user.Id && follow.AuthorId == id, cancellationToken);
 
         if (existing is null)
@@ -65,7 +74,7 @@ internal sealed class FollowAuthor(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPost("authors/{id:ulid}/follow", async (
+            return builder.MapPost("authors/{id:ulid}/follow", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] FollowAuthorQuery query,
                 FollowAuthor useCase,
@@ -73,7 +82,7 @@ internal sealed class FollowAuthor(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
+                Result<FollowAuthorResponse> result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
                 return result
                     .WithLinks(linker, GetAuthor.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])
                     .ToOkResult(query);
@@ -105,14 +114,22 @@ internal sealed class UnfollowAuthor(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
-        if (userResult.IsFailure) return userResult.DomainError;
+        Result<User> userResult = await userService.GetUserAsync(claimsPrincipal, cancellationToken);
+        if (userResult.IsFailure)
+        {
+            return userResult.DomainError;
+        }
 
-        var exists = await context.Authors.AnyAsync(author => author.Id == id, cancellationToken);
-        if (!exists) return CommonErrors.Author.NotFound;
 
-        var user = userResult.Value;
-        var existing = await context.UserAuthorFollows
+        bool exists = await context.Authors.AnyAsync(author => author.Id == id, cancellationToken);
+        if (!exists)
+        {
+            return CommonErrors.Author.NotFound;
+        }
+
+
+        User user = userResult.Value;
+        UserAuthorFollow? existing = await context.UserAuthorFollows
             .FirstOrDefaultAsync(follow => follow.UserId == user.Id && follow.AuthorId == id, cancellationToken);
 
         if (existing is not null)
@@ -132,7 +149,7 @@ internal sealed class UnfollowAuthor(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapDelete("authors/{id:ulid}/follow", async (
+            return builder.MapDelete("authors/{id:ulid}/follow", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] UnfollowAuthorQuery query,
                 UnfollowAuthor useCase,
@@ -140,7 +157,7 @@ internal sealed class UnfollowAuthor(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
+                Result<UnfollowAuthorResponse> result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
                 return result
                     .WithLinks(linker, GetAuthor.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])
                     .ToOkResult(query);
@@ -170,12 +187,20 @@ internal sealed class FollowAuthorForDevice(FictionDbContext context) : IUseCase
         string? deviceId,
         CancellationToken cancellationToken = default)
     {
-        if (!DeviceIdHeader.IsValid(deviceId)) return CommonErrors.Device.InvalidIdentifier;
+        if (!DeviceIdHeader.IsValid(deviceId))
+        {
+            return CommonErrors.Device.InvalidIdentifier;
+        }
 
-        var exists = await context.Authors.AnyAsync(author => author.Id == id, cancellationToken);
-        if (!exists) return CommonErrors.Author.NotFound;
 
-        var existing = await context.DeviceAuthorFollows
+        bool exists = await context.Authors.AnyAsync(author => author.Id == id, cancellationToken);
+        if (!exists)
+        {
+            return CommonErrors.Author.NotFound;
+        }
+
+
+        DeviceAuthorFollow? existing = await context.DeviceAuthorFollows
             .FirstOrDefaultAsync(follow => follow.DeviceId == deviceId && follow.AuthorId == id, cancellationToken);
 
         if (existing is null)
@@ -200,7 +225,7 @@ internal sealed class FollowAuthorForDevice(FictionDbContext context) : IUseCase
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapPost("authors/{id:ulid}/follow/device", async (
+            return builder.MapPost("authors/{id:ulid}/follow/device", static async (
                 [FromRoute] Ulid id,
                 [FromHeader(Name = DeviceIdHeader.Name)] string? deviceId,
                 [AsParameters] FollowAuthorForDeviceQuery query,
@@ -208,7 +233,7 @@ internal sealed class FollowAuthorForDevice(FictionDbContext context) : IUseCase
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, deviceId, cancellationToken);
+                Result<FollowAuthorForDeviceResponse> result = await useCase.HandleAsync(id, deviceId, cancellationToken);
                 return result
                     .WithLinks(linker, GetAuthor.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])
                     .ToOkResult(query);
@@ -238,12 +263,20 @@ internal sealed class UnfollowAuthorForDevice(FictionDbContext context) : IUseCa
         string? deviceId,
         CancellationToken cancellationToken = default)
     {
-        if (!DeviceIdHeader.IsValid(deviceId)) return CommonErrors.Device.InvalidIdentifier;
+        if (!DeviceIdHeader.IsValid(deviceId))
+        {
+            return CommonErrors.Device.InvalidIdentifier;
+        }
 
-        var exists = await context.Authors.AnyAsync(author => author.Id == id, cancellationToken);
-        if (!exists) return CommonErrors.Author.NotFound;
 
-        var existing = await context.DeviceAuthorFollows
+        bool exists = await context.Authors.AnyAsync(author => author.Id == id, cancellationToken);
+        if (!exists)
+        {
+            return CommonErrors.Author.NotFound;
+        }
+
+
+        DeviceAuthorFollow? existing = await context.DeviceAuthorFollows
             .FirstOrDefaultAsync(follow => follow.DeviceId == deviceId && follow.AuthorId == id, cancellationToken);
 
         if (existing is not null)
@@ -265,7 +298,7 @@ internal sealed class UnfollowAuthorForDevice(FictionDbContext context) : IUseCa
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapDelete("authors/{id:ulid}/follow/device", async (
+            return builder.MapDelete("authors/{id:ulid}/follow/device", static async (
                 [FromRoute] Ulid id,
                 [FromHeader(Name = DeviceIdHeader.Name)] string? deviceId,
                 [AsParameters] UnfollowAuthorForDeviceQuery query,
@@ -273,7 +306,7 @@ internal sealed class UnfollowAuthorForDevice(FictionDbContext context) : IUseCa
                 LinkService linker,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, deviceId, cancellationToken);
+                Result<UnfollowAuthorForDeviceResponse> result = await useCase.HandleAsync(id, deviceId, cancellationToken);
                 return result
                     .WithLinks(linker, GetAuthor.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])
                     .ToOkResult(query);

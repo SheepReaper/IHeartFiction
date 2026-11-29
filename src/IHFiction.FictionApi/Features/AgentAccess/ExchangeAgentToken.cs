@@ -12,17 +12,17 @@ internal static class ExchangeAgentToken
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            var routes = CreateEndpointGroup(builder);
+            RouteGroupBuilder routes = CreateEndpointGroup(builder);
 
-            return routes.MapPost("/oauth2/token", async (
+            return routes.MapPost("/oauth2/token", static async (
                 HttpRequest request,
                 AgentRegistrationService registrations,
                 CancellationToken cancellationToken) =>
             {
-                var form = await request.ReadFormAsync(cancellationToken);
+                IFormCollection form = await request.ReadFormAsync(cancellationToken);
                 try
                 {
-                    var result = await registrations.ExchangeAsync(
+                    (string accessToken, int expiresIn, string scope, string? identityAssertion, DateTime? assertionExpires) = await registrations.ExchangeAsync(
                         form["grant_type"].ToString(),
                         form["assertion"].ToString(),
                         form["claim_token"].ToString(),
@@ -30,12 +30,12 @@ internal static class ExchangeAgentToken
                         cancellationToken);
                     return Results.Json(new
                     {
-                        access_token = result.AccessToken,
+                        access_token = accessToken,
                         token_type = "Bearer",
-                        expires_in = result.ExpiresIn,
-                        scope = result.Scope,
-                        identity_assertion = result.IdentityAssertion,
-                        assertion_expires = result.AssertionExpires,
+                        expires_in = expiresIn,
+                        scope,
+                        identity_assertion = identityAssertion,
+                        assertion_expires = assertionExpires,
                     });
                 }
                 catch (AgentProtocolException exception)

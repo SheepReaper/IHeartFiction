@@ -1,13 +1,17 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Claims;
+
 using FluentAssertions;
+
 using IHFiction.WebClient.Extensions;
 using IHFiction.WebClient.Infrastructure;
+
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+
 using NSubstitute;
 
 namespace IHFiction.UnitTests.WebClient;
@@ -17,32 +21,32 @@ public sealed class FictionApiTransportTests
     [Fact]
     public async Task CallerScopes_KeepIdentityAndTokensSeparate_AndDoNotDisposePooledTransport()
     {
-        var observations = new ConcurrentBag<(string Ip, string? Token)>();
-        var pooled = new RecordingHandler(request => observations.Add((
+        ConcurrentBag<(string Ip, string? Token)> observations = [];
+        RecordingHandler pooled = new(request => observations.Add((
             request.Headers.GetValues("X-Forwarded-For").Single(), request.Headers.Authorization?.Parameter)));
-        var builder = Host.CreateApplicationBuilder();
+        HostApplicationBuilder builder = Host.CreateApplicationBuilder();
         builder.Services.AddHttpContextAccessor();
-        var auth = Substitute.For<IAuthenticationService>();
+        IAuthenticationService auth = Substitute.For<IAuthenticationService>();
         auth.AuthenticateAsync(Arg.Any<HttpContext>(), Arg.Any<string?>()).Returns(call =>
         {
-            var properties = new AuthenticationProperties();
+            AuthenticationProperties properties = new();
             properties.StoreTokens([new AuthenticationToken { Name = "access_token", Value = (string)call.Arg<HttpContext>().Items["token"]! }]);
             return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity("test")), properties, "test"));
         });
         builder.Services.AddSingleton(auth);
         builder.AddApplicationServices();
         builder.Services.AddHttpClient(FictionApiTransport.Name).ConfigurePrimaryHttpMessageHandler(() => pooled);
-        await using var provider = builder.Services.BuildServiceProvider();
+        await using ServiceProvider provider = builder.Services.BuildServiceProvider();
 
         async Task Send(string ip, string token)
         {
-            await using var scope = provider.CreateAsyncScope();
+            await using AsyncServiceScope scope = provider.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<VisitorContext>().ClientIp = ip;
-            var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+            DefaultHttpContext context = new() { RequestServices = scope.ServiceProvider };
             context.Items["token"] = token;
             scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>().HttpContext = context;
-            var transport = scope.ServiceProvider.GetRequiredService<FictionApiTransport>();
-            using var response = await transport.Client.GetAsync("/check", TestContext.Current.CancellationToken);
+            FictionApiTransport transport = scope.ServiceProvider.GetRequiredService<FictionApiTransport>();
+            using HttpResponseMessage response = await transport.Client.GetAsync("/check", TestContext.Current.CancellationToken);
         }
 
         await Task.WhenAll(Send("203.0.113.1", "first"), Send("203.0.113.2", "second"));

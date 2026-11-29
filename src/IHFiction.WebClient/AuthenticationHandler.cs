@@ -1,6 +1,7 @@
 
-using Microsoft.AspNetCore.Authentication;
 using System.Net.Http.Headers;
+
+using Microsoft.AspNetCore.Authentication;
 
 namespace IHFiction.WebClient;
 
@@ -10,10 +11,10 @@ internal sealed class AuthenticationHandler(IHttpContextAccessor httpContextAcce
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var httpContext = _httpContextAccessor.HttpContext;
+        HttpContext? httpContext = _httpContextAccessor.HttpContext;
         if (httpContext is not null)
         {
-            var accessToken = await httpContext.GetTokenAsync("access_token");
+            string? accessToken = await httpContext.GetTokenAsync("access_token");
             if (!string.IsNullOrEmpty(accessToken))
             {
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);

@@ -9,8 +9,8 @@ internal sealed class CanonicalTagConfiguration : IEntityTypeConfiguration<Canon
 {
     public void Configure(EntityTypeBuilder<CanonicalTag> builder)
     {
-        builder.HasMany(tag => tag.Synonyms)
-            .WithOne(synonym => synonym.CanonicalTag)
-            .HasForeignKey(tag => tag.CanonicalTagId);
+        builder.HasMany(static tag => tag.Synonyms)
+            .WithOne(static synonym => synonym.CanonicalTag)
+            .HasForeignKey(static tag => tag.CanonicalTagId);
     }
 }

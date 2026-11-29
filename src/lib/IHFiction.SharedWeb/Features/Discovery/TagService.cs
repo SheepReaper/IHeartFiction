@@ -17,20 +17,23 @@ public sealed class TagService(FictionApiClient client)
         }
         catch (ApiException exception)
         {
-            var code = exception.StatusCode switch
+            string code = exception.StatusCode switch
             {
                 400 => "ResolveTagLanding.InvalidSpec",
                 404 => "ResolveTagLanding.NotFound",
                 409 => "ResolveTagLanding.Conflict",
                 _ => "ResolveTagLanding.UpstreamError"
             };
-            var description = "Unable to resolve tags. Use one to three comma-separated category:value tags, up to 300 characters.";
+            string description = "Unable to resolve tags. Use one to three comma-separated category:value tags, up to 300 characters.";
             try
             {
-                using var document = JsonDocument.Parse(exception.Response);
-                if (document.RootElement.TryGetProperty("domainError", out var error)
-                    && error.TryGetProperty("description", out var detail))
+                using JsonDocument document = JsonDocument.Parse(exception.Response);
+                if (document.RootElement.TryGetProperty("domainError", out JsonElement error)
+                    && error.TryGetProperty("description", out JsonElement detail))
+                {
                     description = detail.GetString() ?? description;
+                }
+
             }
             catch (JsonException)
             {
@@ -43,15 +46,21 @@ public sealed class TagService(FictionApiClient client)
     public ValueTask<Result<LinkedPagedCollectionOfListTagsItem>> ListAsync(
         int page = 1,
         int pageSize = 100,
-        CancellationToken cancellationToken = default) =>
-        ListAsync(page, pageSize, null, null, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        return ListAsync(page, pageSize, null, null, cancellationToken);
+    }
+
 
     public async ValueTask<Result<LinkedPagedCollectionOfListTagsItem>> ListAsync(
         int page,
         int pageSize,
         string? category,
         string? subcategory = null,
-        CancellationToken cancellationToken = default) =>
-        await client.ListTagsAsync(page, pageSize, null, "value", null, category, subcategory, cancellationToken)
+        CancellationToken cancellationToken = default)
+    {
+        return await client.ListTagsAsync(page, pageSize, null, "value", null, category, subcategory, cancellationToken)
             .HandleApiException();
+    }
+
 }

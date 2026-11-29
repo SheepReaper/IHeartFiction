@@ -1,16 +1,18 @@
+using IHFiction.FictionApi.Extensions;
+using IHFiction.FictionApi.Features.Authoring;
+using IHFiction.FictionApi.Features.Discovery;
+using IHFiction.FictionApi.Infrastructure;
+using IHFiction.SharedKernel.Linking;
+using IHFiction.SharedKernel.Pagination;
+using IHFiction.SharedKernel.Searching;
+
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
-
-using IHFiction.FictionApi.Extensions;
-using IHFiction.FictionApi.Features.Authoring;
-using IHFiction.FictionApi.Features.Discovery;
-using IHFiction.FictionApi.Infrastructure;
-using IHFiction.SharedKernel.Pagination;
-using IHFiction.SharedKernel.Searching;
+using Microsoft.Extensions.Primitives;
 
 namespace IHFiction.UnitTests.Infrastructure;
 
@@ -35,36 +37,36 @@ public sealed class PaginationLinkTests
             4 => new UnaliasedSearch(search),
             _ => null
         };
-        var builder = WebApplication.CreateBuilder();
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
         builder.Configuration["AllowedHosts"] = "*";
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        await using var app = builder.Build();
-        app.MapGet("/stories/{id}/chapters", () => "unused").WithName("collection");
+        await using WebApplication app = builder.Build();
+        app.MapGet("/stories/{id}/chapters", static () => "unused").WithName("collection");
         await app.StartAsync(TestContext.Current.CancellationToken);
-        var context = new DefaultHttpContext { RequestServices = app.Services };
+        DefaultHttpContext context = new() { RequestServices = app.Services };
         context.Request.Scheme = "https";
         context.Request.Host = new HostString("example.test");
-        var linker = new LinkService(app.Services.GetRequiredService<LinkGenerator>(), new HttpContextAccessor { HttpContext = context });
+        LinkService linker = new(app.Services.GetRequiredService<LinkGenerator>(), new HttpContextAccessor { HttpContext = context });
 
-        for (var page = 1; page <= 3; page++)
+        for (int page = 1; page <= 3; page++)
         {
-            var collection = new PagedCollection<int>(Array.Empty<int>().AsQueryable(), 3, page, 1);
-            var linked = collection.WithLinks(linker, "collection", queryParams: query,
+            PagedCollection<int> collection = new(Array.Empty<int>().AsQueryable(), 3, page, 1);
+            LinkedPagedCollection<int> linked = collection.WithLinks(linker, "collection", queryParams: query,
                 routeValues: [new("id", "story-id")]);
-            Assert.Equal(page < 3, linked.Links.Any(link => link.Rel == "next-page"));
-            Assert.Equal(page > 1, linked.Links.Any(link => link.Rel == "previous-page"));
-            foreach (var link in linked.Links)
+            Assert.Equal(page < 3, linked.Links.Any(static link => link.Rel == "next-page"));
+            Assert.Equal(page > 1, linked.Links.Any(static link => link.Rel == "previous-page"));
+            foreach (LinkItem link in linked.Links)
             {
-                var uri = new Uri(link.Href);
+                Uri uri = new(link.Href);
                 Assert.Equal("/stories/story-id/chapters", uri.AbsolutePath);
-                var values = QueryHelpers.ParseQuery(uri.Query);
+                Dictionary<string, StringValues> values = QueryHelpers.ParseQuery(uri.Query);
                 Assert.Equal("1", values["PageSize"]);
-                var expectedPage = link.Rel switch { "next-page" => page + 1, "previous-page" => page - 1, _ => page };
+                int expectedPage = link.Rel switch { "next-page" => page + 1, "previous-page" => page - 1, _ => page };
                 Assert.Equal(expectedPage.ToString(System.Globalization.CultureInfo.InvariantCulture), values["Page"]);
                 if (searchKey is not null)
                 {
                     Assert.Equal(search, values[searchKey]);
-                    Assert.Contains(values.Keys, key => string.Equals(key, "q", StringComparison.Ordinal));
+                    Assert.Contains(values.Keys, static key => string.Equals(key, "q", StringComparison.Ordinal));
                     Assert.False(values.ContainsKey("Search"));
                 }
                 else

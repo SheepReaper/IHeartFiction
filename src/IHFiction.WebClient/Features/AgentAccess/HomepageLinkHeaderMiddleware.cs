@@ -1,11 +1,11 @@
-namespace IHFiction.WebClient.Features.AgentAccess;
 
 using IHFiction.SharedWeb.Configuration;
 
 using Microsoft.AspNetCore.Components.Endpoints;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
+
+namespace IHFiction.WebClient.Features.AgentAccess;
 
 internal sealed class HomepageLinkHeaderMiddleware(RequestDelegate next)
 {
@@ -22,8 +22,8 @@ internal sealed class HomepageLinkHeaderMiddleware(RequestDelegate next)
             {
                 if (context.Response.StatusCode == StatusCodes.Status200OK)
                 {
-                    var apiBase = apiUrlOptions.Value.BaseUrl?.ToString().TrimEnd('/') ?? string.Empty;
-                    var links = new List<string>(context.Response.Headers.Link.Where(static link => !string.IsNullOrWhiteSpace(link))!);
+                    string apiBase = apiUrlOptions.Value.BaseUrl?.ToString().TrimEnd('/') ?? string.Empty;
+                    List<string> links = [with(context.Response.Headers.Link.Where(static link => !string.IsNullOrWhiteSpace(link))!)];
                     AddIfMissing(links, ApiCatalogRel);
                     AddIfMissing(links, "</.well-known/ai-catalog.json>; rel=\"ai-catalog\"; type=\"application/json\"");
                     AddIfMissing(links, "</.well-known/agent-skills/index.json>; rel=\"agent-skills\"; type=\"application/vnd.agentskills.v0.2.0+json\"");
@@ -35,7 +35,7 @@ internal sealed class HomepageLinkHeaderMiddleware(RequestDelegate next)
 
                     if (SupportsMarkdownNegotiation(context))
                     {
-                        var pathAndQuery = string.Concat(
+                        string pathAndQuery = string.Concat(
                             context.Request.Path.HasValue ? context.Request.Path.Value : "/",
                             context.Request.QueryString.Value);
                         AddIfMissing(links, $"<{pathAndQuery}>; rel=\"alternate\"; type=\"text/markdown\"");
@@ -59,9 +59,12 @@ internal sealed class HomepageLinkHeaderMiddleware(RequestDelegate next)
         }
     }
 
-    private static bool SupportsMarkdownNegotiation(HttpContext context) =>
-        HttpMethods.IsGet(context.Request.Method)
+    private static bool SupportsMarkdownNegotiation(HttpContext context)
+    {
+        return HttpMethods.IsGet(context.Request.Method)
         && context.GetEndpoint()?.Metadata.GetMetadata<ComponentTypeMetadata>() is not null;
+    }
+
 
     private static readonly PathString[] ExcludedPrefixes =
     [
@@ -76,9 +79,12 @@ internal sealed class HomepageLinkHeaderMiddleware(RequestDelegate next)
         new("/sitemap.xml"),
     ];
 
-    private static bool IsEligibleRequest(HttpRequest request) =>
-        (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method))
+    private static bool IsEligibleRequest(HttpRequest request)
+    {
+        return (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method))
         && Array.TrueForAll(
             ExcludedPrefixes,
             prefix => !request.Path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase));
+    }
+
 }

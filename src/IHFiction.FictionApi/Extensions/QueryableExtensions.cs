@@ -1,23 +1,27 @@
 using System.Linq.Dynamic.Core;
 using System.Linq.Expressions;
 
-using Microsoft.EntityFrameworkCore;
-
 using IHFiction.SharedKernel.DataShaping;
 using IHFiction.SharedKernel.Sorting;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace IHFiction.FictionApi.Extensions;
 
 internal static class QueryableExtensions
 {
-    public static Expression RebindParameter<T>(this Expression<Func<T, string?>> expression, ParameterExpression newParameter)
+    extension<T>(Expression<Func<T, string?>> expression)
     {
-        ArgumentNullException.ThrowIfNull(expression);
+        public Expression RebindParameter(ParameterExpression newParameter)
+        {
+            ArgumentNullException.ThrowIfNull(expression);
 
-        var visitor = new ParameterRebinder(expression.Parameters[0], newParameter);
+            ParameterRebinder visitor = new(expression.Parameters[0], newParameter);
 
-        return visitor.Visit(expression.Body);
+            return visitor.Visit(expression.Body);
+        }
     }
+
 
     private sealed class ParameterRebinder(ParameterExpression oldParameter, ParameterExpression newParameter) : ExpressionVisitor
     {
@@ -27,76 +31,84 @@ internal static class QueryableExtensions
         }
     }
 
-    public static Task<T?> FirstOrDefaultShapedAsync<T>(
-        this IQueryable<T> query,
+    extension<T>(IQueryable<T> query)
+    {
+        public Task<T?> FirstOrDefaultShapedAsync(
         IDataShapingSupport? shaping,
         CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(query);
-
-        return query.ShapeProjection(shaping).FirstOrDefaultAsync(cancellationToken);
-    }
-
-    public static IQueryable<T> ApplySort<T>(
-        this IQueryable<T> query,
-        ISortingSupport sort,
-        string defaultOrderBy = "Id") =>
-        ApplySort(query, sort, SortMappingRegistry.GetMappings<T>(), defaultOrderBy);
-
-    public static IQueryable<TSource> ApplySort<TSource, TSortModel>(
-        this IQueryable<TSource> query,
-        ISortingSupport sort,
-        string defaultOrderBy = "Id") =>
-        ApplySort(query, sort, SortMappingRegistry.GetMappings<TSortModel>(), defaultOrderBy);
-
-    public static IQueryable<T> ApplySort<T>(
-        this IQueryable<T> query,
-        ISortingSupport sort,
-        SortMapping[] mappings,
-        string defaultOrderBy = "Id")
-    {
-        ArgumentNullException.ThrowIfNull(sort);
-        
-        return ApplySort(query, sort.Sort, mappings, defaultOrderBy);
-    }
-
-    public static IQueryable<T> ApplySort<T>(
-        this IQueryable<T> query,
-        string? sort,
-        SortMapping[] mappings,
-        string defaultOrderBy = "Id")
-    {
-        if (string.IsNullOrWhiteSpace(sort))
         {
-            return query.OrderBy(defaultOrderBy);
+            ArgumentNullException.ThrowIfNull(query);
+
+            return query.ShapeProjection(shaping).FirstOrDefaultAsync(cancellationToken);
         }
 
-        string[] sortFields = [.. sort.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
-
-        List<string> orderByParts = [];
-
-        foreach (var field in sortFields)
+        public IQueryable<T> ApplySort(
+            ISortingSupport sort,
+            string defaultOrderBy = "Id")
         {
-            var (sortField, isDescending) = ParseSortField(field);
+            return ApplySort(query, sort, SortMappingRegistry.GetMappings<T>(), defaultOrderBy);
+        }
 
-            var mapping = mappings.First(m =>
-                m.SortField.Equals(sortField, StringComparison.OrdinalIgnoreCase));
 
-            string direction = (isDescending, mapping.Reverse) switch
+        public IQueryable<T> ApplySort(
+            ISortingSupport sort,
+            SortMapping[] mappings,
+            string defaultOrderBy = "Id")
+        {
+            ArgumentNullException.ThrowIfNull(sort);
+
+
+            return ApplySort(query, sort.Sort, mappings, defaultOrderBy);
+        }
+
+        public IQueryable<T> ApplySort(
+            string? sort,
+            SortMapping[] mappings,
+            string defaultOrderBy = "Id")
+        {
+            if (string.IsNullOrWhiteSpace(sort))
             {
-                (false, false) => "ASC",
-                (false, true) => "DESC",
-                (true, false) => "DESC",
-                (true, true) => "ASC"
-            };
+                return query.OrderBy(defaultOrderBy);
+            }
 
-            orderByParts.Add($"{mapping.PropertyName} {direction}");
+            string[] sortFields = [.. sort.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
+
+            List<string> orderByParts = [];
+
+            foreach (string field in sortFields)
+            {
+                (string? sortField, bool isDescending) = ParseSortField(field);
+
+                SortMapping mapping = mappings.First(m =>
+                    m.SortField.Equals(sortField, StringComparison.OrdinalIgnoreCase));
+
+                string direction = (isDescending, mapping.Reverse) switch
+                {
+                    (false, false) => "ASC",
+                    (false, true) => "DESC",
+                    (true, false) => "DESC",
+                    (true, true) => "ASC"
+                };
+
+                orderByParts.Add($"{mapping.PropertyName} {direction}");
+            }
+
+            string orderBy = string.Join(',', orderByParts);
+
+            return query.OrderBy(orderBy);
         }
-
-        string orderBy = string.Join(',', orderByParts);
-
-        return query.OrderBy(orderBy);
     }
+
+    extension<TSource>(IQueryable<TSource> query)
+    {
+        public IQueryable<TSource> ApplySort<TSortModel>(
+        ISortingSupport sort,
+        string defaultOrderBy = "Id")
+        {
+            return ApplySort(query, sort, SortMappingRegistry.GetMappings<TSortModel>(), defaultOrderBy);
+        }
+    }
+
 
     private static (string SortField, bool IsDescending) ParseSortField(string field)
     {

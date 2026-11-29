@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 
 using IHFiction.Data.Contexts;
+using IHFiction.Data.Notifications.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.FictionApi.Infrastructure;
@@ -47,9 +48,13 @@ internal sealed class GetDeviceNotifications(FictionDbContext context) : IUseCas
         GetDeviceNotificationsQuery query,
         CancellationToken cancellationToken = default)
     {
-        if (!DeviceIdHeader.IsValid(deviceId)) return CommonErrors.Device.InvalidIdentifier;
+        if (!DeviceIdHeader.IsValid(deviceId))
+        {
+            return CommonErrors.Device.InvalidIdentifier;
+        }
 
-        var deliveries = await context.DeviceNotificationDeliveries
+
+        List<DeviceNotificationDelivery> deliveries = await context.DeviceNotificationDeliveries
             .Where(delivery => delivery.DeviceId == deviceId)
             .Include(delivery => delivery.Notification)
                 .ThenInclude(notification => notification.Author)
@@ -62,7 +67,7 @@ internal sealed class GetDeviceNotifications(FictionDbContext context) : IUseCas
             .Take(query.Limit)
             .ToListAsync(cancellationToken);
 
-        var unreadCount = await context.DeviceNotificationDeliveries
+        int unreadCount = await context.DeviceNotificationDeliveries
             .CountAsync(delivery => delivery.DeviceId == deviceId && delivery.ReadAt == null, cancellationToken);
 
         return new GetDeviceNotificationsResponse(
@@ -92,13 +97,13 @@ internal sealed class GetDeviceNotifications(FictionDbContext context) : IUseCas
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapGet("device/notifications", async (
+            return builder.MapGet("device/notifications", static async (
                 [FromHeader(Name = DeviceIdHeader.Name)] string? deviceId,
                 [AsParameters] GetDeviceNotificationsQuery query,
                 GetDeviceNotifications useCase,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(deviceId, query, cancellationToken);
+                Result<GetDeviceNotificationsResponse> result = await useCase.HandleAsync(deviceId, query, cancellationToken);
                 return result.ToOkResult(query);
             })
             .WithSummary("Get Device Notification Inbox")

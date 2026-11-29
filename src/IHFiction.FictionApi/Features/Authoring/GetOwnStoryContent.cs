@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Extensions;
@@ -96,19 +97,31 @@ internal sealed class GetOwnStoryContent(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var story = await entityLoader.LoadStoryForConversionAsync(id, cancellationToken);
+        Story? story = await entityLoader.LoadStoryForConversionAsync(id, cancellationToken);
 
         if (story is null)
+        {
+
             return Errors.StoryNotFound;
+        }
 
-        var authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
 
-        if (authorResult.IsFailure) return authorResult.DomainError;
+        Result<Author> authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
 
-        var author = authorResult.Value;
+        if (authorResult.IsFailure)
+        {
+            return authorResult.DomainError;
+        }
 
-        if (author is null || !story.Authors.Any(a => a.Id == author.Id) && story.OwnerId != author.Id)
+
+        Author? author = authorResult.Value;
+
+        if (author is null || (!story.Authors.Any(a => a.Id == author.Id) && story.OwnerId != author.Id))
+        {
+
             return Errors.Forbidden;
+        }
+
 
         string? content = null;
         string? note1 = null;
@@ -118,10 +131,14 @@ internal sealed class GetOwnStoryContent(
 
         if (story.WorkBodyId is not null)
         {
-            var body = await workBodies.Find(wb => wb.Id == story.WorkBodyId).FirstOrDefaultAsync(cancellationToken);
+            WorkBody? body = await workBodies.Find(wb => wb.Id == story.WorkBodyId).FirstOrDefaultAsync(cancellationToken);
 
             if (body is null)
+            {
+
                 return Errors.ContentNotFound;
+            }
+
 
             content = body.Content;
             note1 = body.Note1;
@@ -130,8 +147,8 @@ internal sealed class GetOwnStoryContent(
             contentId = body.Id;
         }
 
-        var chapterSummaries = story.Chapters.Select(c => new ChapterSummaryItem(c.Id, c.Title, c.Order, c.PublishedAt)).ToList();
-        var bookSummaries = story.Books.Select(b => new BookSummaryItem(b.Id, b.Title, b.Description, b.Order, b.PublishedAt)).ToList();
+        List<ChapterSummaryItem> chapterSummaries = [.. story.Chapters.Select(c => new ChapterSummaryItem(c.Id, c.Title, c.Order, c.PublishedAt))];
+        List<BookSummaryItem> bookSummaries = [.. story.Books.Select(b => new BookSummaryItem(b.Id, b.Title, b.Description, b.Order, b.PublishedAt))];
 
         return new GetOwnStoryContentResponse(
             story.Id,
@@ -166,7 +183,7 @@ internal sealed class GetOwnStoryContent(
 
         public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
         {
-            return builder.MapGet("me/stories/{id:ulid}/content", async (
+            return builder.MapGet("me/stories/{id:ulid}/content", static async (
                 [FromRoute] Ulid id,
                 [AsParameters] GetOwnStoryContentQuery query,
                 GetOwnStoryContent useCase,
@@ -174,7 +191,7 @@ internal sealed class GetOwnStoryContent(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
+                Result<GetOwnStoryContentResponse> result = await useCase.HandleAsync(id, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(linker, GetOwnStoryContent.EndpointName, values: [new KeyValuePair<string, string?>("id", id.ToString())])

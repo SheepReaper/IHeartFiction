@@ -1,11 +1,12 @@
 using System.Security.Claims;
 
-using Microsoft.EntityFrameworkCore;
-
 using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.FictionApi.Extensions;
 using IHFiction.SharedKernel.Infrastructure;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace IHFiction.FictionApi.Common;
 
@@ -21,41 +22,51 @@ internal sealed class UserService(FictionDbContext context)
 
     internal async Task<Result<User>> GetUserAsync(Guid userId, CancellationToken cancellationToken = default)
     {
-        var user = await context.Users.SingleOrDefaultAsync(u => u.UserId == userId, cancellationToken);
+        User? user = await context.Users.SingleOrDefaultAsync(u => u.UserId == userId, cancellationToken);
 
         return user is null ? Errors.UserNotFound : user;
     }
 
     internal async Task<Result<User>> GetUserAsync(Ulid id, CancellationToken cancellationToken = default)
     {
-        var user = await context.Users.SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
+        User? user = await context.Users.SingleOrDefaultAsync(u => u.Id == id, cancellationToken);
 
         return user is null ? Errors.UserNotFound : user;
     }
 
     internal async Task<Result<User>> GetUserAsync(ClaimsPrincipal claims, CancellationToken cancellationToken = default)
     {
-        var userIdResult = claims.GetUid();
+        Result<Guid> userIdResult = claims.GetUid();
 
         return userIdResult.IsFailure
             ? userIdResult.DomainError
             : await GetUserAsync(userIdResult.Value, cancellationToken);
     }
 
-    internal Task<Result<User>> CreateUserAsync(Guid userId, string? displayName = null, CancellationToken cancellationToken = default) =>
-        InsertUserAsync(() => User.FromUserId(userId, displayName), cancellationToken);
+    internal Task<Result<User>> CreateUserAsync(Guid userId, string? displayName = null, CancellationToken cancellationToken = default)
+    {
+        return InsertUserAsync(() => User.FromUserId(userId, displayName), cancellationToken);
+    }
+
 
     internal async Task<Result<User>> GetOrCreateUserAsync(ClaimsPrincipal claims, CancellationToken cancellationToken = default)
     {
-        var userIdResult = claims.GetUid();
+        Result<Guid> userIdResult = claims.GetUid();
 
-        if (userIdResult.IsFailure) return userIdResult.DomainError;
+        if (userIdResult.IsFailure)
+        {
+            return userIdResult.DomainError;
+        }
 
-        var userResult = await GetUserAsync(userIdResult.Value, cancellationToken);
+        Result<User> userResult = await GetUserAsync(userIdResult.Value, cancellationToken);
 
-        if (userResult.IsSuccess) return userResult;
+        if (userResult.IsSuccess)
+        {
+            return userResult;
+        }
 
-        var usernameResult = claims.GetUsername();
+
+        Result<string> usernameResult = claims.GetUsername();
 
         return await InsertUserAsync(() => User.FromUserId(userIdResult.Value, usernameResult.IsSuccess ? usernameResult.Value : null), cancellationToken);
 
@@ -64,14 +75,14 @@ internal sealed class UserService(FictionDbContext context)
 
     internal async Task<Result<User>> GetOrCreateUserAsync(Guid userId, Func<User> userFactory, CancellationToken cancellationToken)
     {
-        var userResult = await GetUserAsync(userId, cancellationToken);
+        Result<User> userResult = await GetUserAsync(userId, cancellationToken);
 
         return userResult ? userResult : await InsertUserAsync(userFactory, cancellationToken);
     }
 
     private async Task<Result<User>> InsertUserAsync(Func<User> userFactory, CancellationToken cancellationToken)
     {
-        var user = userFactory();
+        User user = userFactory();
 
         await context.Users.AddAsync(user, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
@@ -82,11 +93,11 @@ internal sealed class UserService(FictionDbContext context)
     internal async Task<Result<Author>> PromoteToAuthorAsync(User user, CancellationToken cancellationToken)
     {
         // Edge Case: find and detach any potentially tracked Profile for this user's ID.
-        var existingProfile = context.ChangeTracker.Entries<Profile>()
+        EntityEntry<Profile>? existingProfile = context.ChangeTracker.Entries<Profile>()
             .FirstOrDefault(e => e.Property<Ulid>("AuthorId").CurrentValue == user.Id);
 
         // Create a new Author entity
-        var author = Author.FromUser(user);
+        Author author = Author.FromUser(user);
 
         if (existingProfile != null)
         {
@@ -102,7 +113,7 @@ internal sealed class UserService(FictionDbContext context)
         // Should be handled by the Author constructor
 
         // Attach the new Author entity (use update in lieu of attach)
-        var entry = context.Entry(author);
+        EntityEntry<Author> entry = context.Entry(author);
         // context.Authors.Add(author);
 
         context.Authors.Update(author);
@@ -119,7 +130,7 @@ internal sealed class UserService(FictionDbContext context)
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA1303:Do not pass literals as localized parameters", Justification = "<Pending>")]
     internal async Task<Result<Author>> GetAuthorAsync(Guid userId, CancellationToken cancellationToken = default)
     {
-        var author = await context.Authors
+        Author? author = await context.Authors
             .Where(a => a.UserId == userId)
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -128,7 +139,7 @@ internal sealed class UserService(FictionDbContext context)
 
     internal async Task<Result<Author>> GetAuthorAsync(Ulid id, CancellationToken cancellationToken = default)
     {
-        var author = await context.Authors
+        Author? author = await context.Authors
             .SingleOrDefaultAsync(a => a.Id == id, cancellationToken);
 
         return author is null ? Errors.AuthorNotFound : author;
@@ -136,7 +147,7 @@ internal sealed class UserService(FictionDbContext context)
 
     internal async Task<Result<Author>> GetAuthorAsync(ClaimsPrincipal claims, CancellationToken cancellationToken = default)
     {
-        var userIdResult = claims.GetUid();
+        Result<Guid> userIdResult = claims.GetUid();
 
         return userIdResult.IsFailure
             ? userIdResult.DomainError

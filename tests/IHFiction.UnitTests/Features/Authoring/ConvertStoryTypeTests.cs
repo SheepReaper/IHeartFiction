@@ -1,3 +1,5 @@
+using System.Reflection;
+
 using FluentAssertions;
 
 using IHFiction.Data.Authors.Domain;
@@ -22,21 +24,22 @@ public class ConvertStoryTypeTests
     public void UpgradeOneShotToChaptered_MovesWorkBodyIdToNewChapter()
     {
         // Arrange - create in-memory db contexts
-        var fictionOptions = new DbContextOptionsBuilder<FictionDbContext>()
+        DbContextOptions<FictionDbContext> fictionOptions = new DbContextOptionsBuilder<FictionDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .Options;
 
-        using var fictionContext = new FictionDbContext(fictionOptions);
+        using FictionDbContext fictionContext = new(fictionOptions);
 
-        var workBodies = Substitute.For<IMongoCollection<WorkBody>>();
+        IMongoCollection<WorkBody> workBodies = Substitute.For<IMongoCollection<WorkBody>>();
 
         // create author and story with an existing WorkBodyId
-        var author = new Author { Id = Ulid.NewUlid(), Name = "Author" };
+        Author author = new() { Id = Ulid.NewUlid(), Name = "Author" };
         fictionContext.Authors.Add(author);
 
-        var originalWorkBodyId = ObjectId.GenerateNewId();
+        ObjectId originalWorkBodyId = ObjectId.GenerateNewId();
 
-        var story = new Story
+        Story story = new()
+
         {
             Id = Ulid.NewUlid(),
             Title = "One-shot",
@@ -50,28 +53,28 @@ public class ConvertStoryTypeTests
         fictionContext.SaveChanges();
 
         // create the use-case instance - services are simple concrete instances wired to the in-memory FictionDbContext
-        var entityLoader = new EntityLoaderService(fictionContext);
-        var userService = new UserService(fictionContext);
-        var authorization = new AuthorizationService(fictionContext, userService);
+        EntityLoaderService entityLoader = new(fictionContext);
+        UserService userService = new(fictionContext);
+        AuthorizationService authorization = new(fictionContext, userService);
 
-        var useCase = new ConvertStoryType(fictionContext, workBodies, entityLoader, authorization);
+        ConvertStoryType useCase = new(fictionContext, workBodies, entityLoader, authorization);
 
         // Use reflection to call the private UpgradeOneShotToChaptered method
-        var method = typeof(ConvertStoryType).GetMethod("UpgradeOneShotToChaptered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        MethodInfo? method = typeof(ConvertStoryType).GetMethod("UpgradeOneShotToChaptered", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
         method.Should().NotBeNull();
 
-        var parameters = new object?[] { story, null };
+        object?[] parameters = [story, null];
 
         // Act
-        var result = (Result)method!.Invoke(useCase, parameters)!;
-        var modifiedWork = parameters[1] as Work;
+        Result result = (Result)method!.Invoke(useCase, parameters)!;
+        Work? modifiedWork = parameters[1] as Work;
 
         // Assert - conversion succeeded
         result.IsSuccess.Should().BeTrue();
         modifiedWork.Should().NotBeNull();
         modifiedWork.Should().BeOfType<Chapter>();
 
-        var chapter = (Chapter)modifiedWork!;
+        Chapter chapter = (Chapter)modifiedWork!;
         chapter.WorkBodyId.Should().Be(originalWorkBodyId);
 
         // Story should no longer have the WorkBodyId

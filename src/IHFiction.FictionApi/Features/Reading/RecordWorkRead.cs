@@ -12,6 +12,7 @@ using IHFiction.SharedKernel.Infrastructure;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 using Npgsql;
 
@@ -50,18 +51,38 @@ internal sealed class RecordWorkRead(IMessageBus messageBus, TimeProvider timePr
         string? deviceId,
         CancellationToken cancellationToken = default)
     {
-        if (body.ActiveSeconds < 10 || !body.HasMeaningfulInteraction) return Errors.NotQualified;
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (body.ActiveSeconds < 10 || !body.HasMeaningfulInteraction)
+        {
+            return Errors.NotQualified;
+        }
+
 
         Guid? authenticatedUserId = null;
         if (principal.Identity?.IsAuthenticated == true)
         {
-            var userIdResult = principal.GetUid();
-            if (userIdResult.IsFailure) return userIdResult.DomainError;
+            Result<Guid> userIdResult = principal.GetUid();
+            if (userIdResult.IsFailure)
+            {
+                return userIdResult.DomainError;
+            }
+
+
             authenticatedUserId = userIdResult.Value;
         }
 
-        if (authenticatedUserId is null && !DeviceIdHeader.IsValid(deviceId)) return Errors.DeviceRequired;
-        if (deviceId is not null && !DeviceIdHeader.IsValid(deviceId)) return CommonErrors.Device.InvalidIdentifier;
+        if (authenticatedUserId is null && !DeviceIdHeader.IsValid(deviceId))
+        {
+            return Errors.DeviceRequired;
+        }
+
+
+        if (deviceId is not null && !DeviceIdHeader.IsValid(deviceId))
+        {
+            return CommonErrors.Device.InvalidIdentifier;
+        }
+
 
         await messageBus.PublishAsync(new RecordWorkReadRequested(
             id,
@@ -78,8 +99,10 @@ internal sealed class RecordWorkRead(IMessageBus messageBus, TimeProvider timePr
     {
         public string Name => EndpointName;
 
-        public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder) => builder
-            .MapPost("works/{id:ulid}/reads", async (
+        public RouteHandlerBuilder MapEndpoint(IEndpointRouteBuilder builder)
+        {
+            return builder
+            .MapPost("works/{id:ulid}/reads", static async (
                 [FromRoute] Ulid id,
                 [FromBody] RecordWorkReadBody body,
                 [FromHeader(Name = DeviceIdHeader.Name)] string? deviceId,
@@ -87,7 +110,7 @@ internal sealed class RecordWorkRead(IMessageBus messageBus, TimeProvider timePr
                 RecordWorkRead useCase,
                 CancellationToken cancellationToken) =>
                 (await useCase.HandleAsync(id, body, principal, deviceId, cancellationToken))
-                    .ToResult(accepted => Results.Accepted(value: accepted)))
+                    .ToResult(static accepted => Results.Accepted(value: accepted)))
             .WithSummary("Record a qualified work read")
             .WithDescription("Durably queues a qualified unique read for asynchronous recording against a story or chapter and its parent works.")
             .WithTags(ApiTags.Works)
@@ -95,6 +118,8 @@ internal sealed class RecordWorkRead(IMessageBus messageBus, TimeProvider timePr
             .WithStandardResponses(conflict: false, forbidden: false)
             .RequireRateLimiting(RateLimitPolicies.QualifiedReads)
             .Produces<RecordWorkReadResponse>(StatusCodes.Status202Accepted);
+        }
+
     }
 }
 
@@ -115,27 +140,37 @@ public sealed partial class RecordWorkReadHandler(
 
         if (message.AuthenticatedUserId is null && !DeviceIdHeader.IsValid(message.DeviceId))
         {
-            if (logger is not null) LogDiscardedRead(message.WorkId, RecordWorkRead.Errors.DeviceRequired.Code);
+            if (logger is not null)
+            {
+                LogDiscardedRead(message.WorkId, RecordWorkRead.Errors.DeviceRequired.Code);
+            }
+
+
             return;
         }
 
-        var hierarchy = await LoadHierarchyAsync(message.WorkId, cancellationToken);
+        Result<ReadHierarchy> hierarchy = await LoadHierarchyAsync(message.WorkId, cancellationToken);
         if (hierarchy.IsFailure)
         {
-            if (logger is not null) LogDiscardedRead(message.WorkId, hierarchy.DomainError.Code);
+            if (logger is not null)
+            {
+                LogDiscardedRead(message.WorkId, hierarchy.DomainError.Code);
+            }
+
+
             return;
         }
 
-        var now = message.QualifiedAt == default
+        DateTime now = message.QualifiedAt == default
             ? timeProvider.GetUtcNow().UtcDateTime
             : message.QualifiedAt;
-        var userKey = message.AuthenticatedUserId is { } userId ? ReadIdentity.ForUser(userId) : null;
-        var deviceKey = message.DeviceId is not null ? ReadIdentity.ForDevice(message.DeviceId) : null;
-        var readerKey = userKey ?? deviceKey!;
-        var isCounted = message.AuthenticatedUserId is null
+        string? userKey = message.AuthenticatedUserId is { } userId ? ReadIdentity.ForUser(userId) : null;
+        string? deviceKey = message.DeviceId is not null ? ReadIdentity.ForDevice(message.DeviceId) : null;
+        string readerKey = userKey ?? deviceKey!;
+        bool isCounted = message.AuthenticatedUserId is null
             || !hierarchy.Value.AuthorUserIds.Contains(message.AuthenticatedUserId.Value);
-        var workIds = hierarchy.Value.Works.Select(work => work.Id).ToArray();
-        var strategy = context.Database.CreateExecutionStrategy();
+        Ulid[] workIds = [.. hierarchy.Value.Works.Select(work => work.Id)];
+        IExecutionStrategy strategy = context.Database.CreateExecutionStrategy();
 
         try
         {
@@ -153,9 +188,9 @@ public sealed partial class RecordWorkReadHandler(
                         transactionCancellationToken);
                 }
 
-                foreach (var workId in workIds)
+                foreach (Ulid workId in workIds)
                 {
-                    var existing = await context.WorkReads.FirstOrDefaultAsync(
+                    WorkRead? existing = await context.WorkReads.FirstOrDefaultAsync(
                         read => read.WorkId == workId && read.ReaderKey == readerKey,
                         transactionCancellationToken);
 
@@ -174,11 +209,15 @@ public sealed partial class RecordWorkReadHandler(
                         LastReadAt = now
                     });
 
-                    if (isCounted) AddCountDelta(countDeltas, workId, 1);
+                    if (isCounted)
+                    {
+                        AddCountDelta(countDeltas, workId, 1);
+                    }
+
                 }
 
                 await context.SaveChangesAsync(acceptAllChangesOnSuccess: false, transactionCancellationToken);
-                foreach (var (workId, delta) in countDeltas.Where(entry => entry.Value != 0))
+                foreach ((Ulid workId, int delta) in countDeltas.Where(entry => entry.Value != 0))
                 {
                     await context.Works
                         .Where(work => work.Id == workId)
@@ -205,21 +244,21 @@ public sealed partial class RecordWorkReadHandler(
 
     private async Task<Result<ReadHierarchy>> LoadHierarchyAsync(Ulid id, CancellationToken cancellationToken)
     {
-        var story = await context.Stories
+        Story? story = await context.Stories
             .Include(candidate => candidate.Authors)
             .Include(candidate => candidate.Owner)
             .FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
 
         if (story is not null)
         {
-            var hasChildren = await context.Chapters.AnyAsync(chapter => chapter.StoryId == story.Id, cancellationToken)
+            bool hasChildren = await context.Chapters.AnyAsync(chapter => chapter.StoryId == story.Id, cancellationToken)
                 || await context.Books.AnyAsync(book => book.StoryId == story.Id, cancellationToken);
-            if (!story.IsPublished) return CommonErrors.Story.NotPublished;
-            if (!story.HasContent || hasChildren) return RecordWorkRead.Errors.NotDirectlyReadable;
-            return new ReadHierarchy([story], AuthorIds(story));
+            return !story.IsPublished
+                ? (Result<ReadHierarchy>)CommonErrors.Story.NotPublished
+                : GetDirectStoryHierarchy(story, hasChildren);
         }
 
-        var chapter = await context.Chapters
+        Chapter? chapter = await context.Chapters
             .Include(candidate => candidate.Book)
             .Include(candidate => candidate.Story)
                 .ThenInclude(candidate => candidate!.Authors)
@@ -233,14 +272,38 @@ public sealed partial class RecordWorkReadHandler(
                     .ThenInclude(candidate => candidate.Owner)
             .FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
 
-        if (chapter is null) return RecordWorkRead.Errors.WorkNotFound;
-        var parentStory = chapter.Story ?? chapter.Book?.Story;
-        if (parentStory is null) return CommonErrors.Story.NotFound;
-        if (!parentStory.IsPublished) return CommonErrors.Story.NotPublished;
-        if (!chapter.IsPublished) return CommonErrors.Chapter.NotPublished;
+        if (chapter is null)
+        {
+            return RecordWorkRead.Errors.WorkNotFound;
+        }
+
+
+        Story? parentStory = chapter.Story ?? chapter.Book?.Story;
+        if (parentStory is null)
+        {
+            return CommonErrors.Story.NotFound;
+        }
+
+
+        if (!parentStory.IsPublished)
+        {
+            return CommonErrors.Story.NotPublished;
+        }
+
+
+        if (!chapter.IsPublished)
+        {
+            return CommonErrors.Chapter.NotPublished;
+        }
+
 
         List<Work> works = [chapter];
-        if (chapter.Book is { IsPublished: true } book) works.Add(book);
+        if (chapter.Book is { IsPublished: true } book)
+        {
+            works.Add(book);
+        }
+
+
         works.Add(parentStory);
         return new ReadHierarchy(works, AuthorIds(parentStory));
     }
@@ -253,15 +316,15 @@ public sealed partial class RecordWorkReadHandler(
         Dictionary<Ulid, int> countDeltas,
         CancellationToken cancellationToken)
     {
-        var deviceReads = await context.WorkReads
+        List<WorkRead> deviceReads = await context.WorkReads
             .Include(read => read.Work)
             .Where(read => read.ReaderKey == deviceKey)
             .ToListAsync(cancellationToken);
 
-        foreach (var deviceRead in deviceReads)
+        foreach (WorkRead? deviceRead in deviceReads)
         {
-            var isAuthorRead = await IsStoryAuthorForWorkAsync(deviceRead.WorkId, userId, cancellationToken);
-            var userRead = await context.WorkReads.FirstOrDefaultAsync(
+            bool isAuthorRead = await IsStoryAuthorForWorkAsync(deviceRead.WorkId, userId, cancellationToken);
+            WorkRead? userRead = await context.WorkReads.FirstOrDefaultAsync(
                 read => read.WorkId == deviceRead.WorkId && read.ReaderKey == userKey,
                 cancellationToken);
             if (userRead is null)
@@ -278,8 +341,8 @@ public sealed partial class RecordWorkReadHandler(
             {
                 userRead.FirstReadAt = userRead.FirstReadAt < deviceRead.FirstReadAt ? userRead.FirstReadAt : deviceRead.FirstReadAt;
                 userRead.LastReadAt = now > userRead.LastReadAt ? now : userRead.LastReadAt;
-                var mergedIsCounted = !isAuthorRead && (deviceRead.IsCounted || userRead.IsCounted);
-                var previousContributions = (deviceRead.IsCounted ? 1 : 0) + (userRead.IsCounted ? 1 : 0);
+                bool mergedIsCounted = !isAuthorRead && (deviceRead.IsCounted || userRead.IsCounted);
+                int previousContributions = (deviceRead.IsCounted ? 1 : 0) + (userRead.IsCounted ? 1 : 0);
                 AddCountDelta(countDeltas, deviceRead.WorkId, -(previousContributions - (mergedIsCounted ? 1 : 0)));
                 userRead.IsCounted = mergedIsCounted;
                 context.WorkReads.Remove(deviceRead);
@@ -287,24 +350,41 @@ public sealed partial class RecordWorkReadHandler(
         }
     }
 
-    private static void AddCountDelta(Dictionary<Ulid, int> deltas, Ulid workId, int delta) =>
+    private static void AddCountDelta(Dictionary<Ulid, int> deltas, Ulid workId, int delta)
+    {
         deltas[workId] = deltas.GetValueOrDefault(workId) + delta;
+    }
 
-    private Task<bool> IsStoryAuthorForWorkAsync(Ulid workId, Guid userId, CancellationToken cancellationToken) =>
-        context.Stories.AnyAsync(story =>
+
+    private Task<bool> IsStoryAuthorForWorkAsync(Ulid workId, Guid userId, CancellationToken cancellationToken)
+    {
+        return context.Stories.AnyAsync(story =>
             (story.Id == workId
                 || story.Books.Any(book => book.Id == workId || book.Chapters.Any(chapter => chapter.Id == workId))
                 || story.Chapters.Any(chapter => chapter.Id == workId))
             && (story.Owner.UserId == userId || story.Authors.Any(author => author.UserId == userId)),
             cancellationToken);
+    }
 
-    private static HashSet<Guid> AuthorIds(Story story) =>
-    [
+
+    private static HashSet<Guid> AuthorIds(Story story)
+    {
+        return [
         .. story.Authors
-                .Select(author => author.UserId)
+                .Select(static author => author.UserId)
 ,
         story.Owner.UserId,
     ];
+    }
+
+
+    private static Result<ReadHierarchy> GetDirectStoryHierarchy(Story story, bool hasChildren)
+    {
+        return !story.HasContent || hasChildren
+            ? (Result<ReadHierarchy>)RecordWorkRead.Errors.NotDirectlyReadable
+            : new ReadHierarchy([story], AuthorIds(story));
+    }
+
 
     private sealed record ReadHierarchy(IReadOnlyList<Work> Works, HashSet<Guid> AuthorUserIds);
 }

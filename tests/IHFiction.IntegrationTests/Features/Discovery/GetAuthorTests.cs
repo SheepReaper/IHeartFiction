@@ -5,6 +5,7 @@ using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Features.Discovery;
+using IHFiction.SharedKernel.Infrastructure;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,13 +32,14 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
     public async Task HandleAsync_WhenAuthorExists_ReturnsSuccessWithCorrectResponse()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var authorName = "Test Author";
-        var bio = "This is a test bio";
-        var updatedAt = DateTime.UtcNow;
-        var deletedAt = (DateTime?)null;
+        Guid userId = Guid.NewGuid();
+        string authorName = "Test Author";
+        string bio = "This is a test bio";
+        DateTime updatedAt = DateTime.UtcNow;
+        DateTime? deletedAt = null;
 
-        var author = new Author
+        Author author = new()
+
         {
             UserId = userId,
             Name = authorName,
@@ -46,8 +48,8 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
             Profile = new Profile { Bio = bio }
         };
 
-        var work1 = new Story { Title = "Work 1", Description = "Test description 1", Owner = author, UpdatedAt = DateTime.UtcNow, PublishedAt = DateTime.UtcNow };
-        var work2 = new Story { Title = "Work 2", Description = "Test description 2", Owner = author, UpdatedAt = DateTime.UtcNow, PublishedAt = DateTime.UtcNow };
+        Story work1 = new() { Title = "Work 1", Description = "Test description 1", Owner = author, UpdatedAt = DateTime.UtcNow, PublishedAt = DateTime.UtcNow };
+        Story work2 = new() { Title = "Work 2", Description = "Test description 2", Owner = author, UpdatedAt = DateTime.UtcNow, PublishedAt = DateTime.UtcNow };
 
         author.Works.Add(work1);
         author.Works.Add(work2);
@@ -56,12 +58,12 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.UserId.Should().Be(userId);
         response.Name.Should().Be(authorName);
         response.UpdatedAt.Should().BeCloseTo(updatedAt, TimeSpan.FromSeconds(1));
@@ -69,20 +71,20 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
         response.Profile.Should().NotBeNull();
         response.Profile.Bio.Should().Be(bio);
         response.TotalStories.Should().Be(2);
-        var works = response.PublishedStories;
+        IEnumerable<GetAuthor.AuthorWorkItem> works = response.PublishedStories;
         works.Should().HaveCount(2);
-        works.Should().Contain(w => w.Title == "Work 1");
-        works.Should().Contain(w => w.Title == "Work 2");
+        works.Should().Contain(static w => w.Title == "Work 1");
+        works.Should().Contain(static w => w.Title == "Work 2");
     }
 
     [Fact]
     public async Task HandleAsync_WhenAuthorDoesNotExist_ReturnsNotFoundError()
     {
         // Arrange
-        var nonExistentId = Ulid.NewUlid();
+        Ulid nonExistentId = Ulid.NewUlid();
 
         // Act
-        var result = await _useCase.HandleAsync(nonExistentId, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(nonExistentId, TestContext.Current.CancellationToken);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -93,11 +95,12 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
     public async Task HandleAsync_WhenAuthorHasNoBio_ReturnsResponseWithNullBio()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var authorName = "Test Author";
-        var updatedAt = DateTime.UtcNow;
+        Guid userId = Guid.NewGuid();
+        string authorName = "Test Author";
+        DateTime updatedAt = DateTime.UtcNow;
 
-        var author = new Author
+        Author author = new()
+
         {
             UserId = userId,
             Name = authorName,
@@ -109,12 +112,12 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.Profile.Bio.Should().BeNull();
     }
 
@@ -122,12 +125,13 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
     public async Task HandleAsync_WhenAuthorHasNoWorks_ReturnsResponseWithEmptyWorksCollection()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var authorName = "Test Author";
-        var bio = "Test bio";
-        var updatedAt = DateTime.UtcNow;
+        Guid userId = Guid.NewGuid();
+        string authorName = "Test Author";
+        string bio = "Test bio";
+        DateTime updatedAt = DateTime.UtcNow;
 
-        var author = new Author
+        Author author = new()
+
         {
             UserId = userId,
             Name = authorName,
@@ -139,12 +143,12 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.PublishedStories.Should().BeEmpty();
     }
 
@@ -152,13 +156,14 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
     public async Task HandleAsync_WhenAuthorIsDeleted_ReturnsNull()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var authorName = "Test Author";
-        var bio = "Test bio";
-        var updatedAt = DateTime.UtcNow;
-        var deletedAt = DateTime.UtcNow.AddDays(-1);
+        Guid userId = Guid.NewGuid();
+        string authorName = "Test Author";
+        string bio = "Test bio";
+        DateTime updatedAt = DateTime.UtcNow;
+        DateTime deletedAt = DateTime.UtcNow.AddDays(-1);
 
-        var author = new Author
+        Author author = new()
+
         {
             UserId = userId,
             Name = authorName,
@@ -171,7 +176,7 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -182,11 +187,11 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
     public async Task HandleAsync_WithCancellationToken_PassesCancellationTokenToDbContext()
     {
         // Arrange
-        var nonExistentId = Ulid.NewUlid();
-        var cancellationToken = new CancellationToken();
+        Ulid nonExistentId = Ulid.NewUlid();
+        CancellationToken cancellationToken = new();
 
         // Act
-        var result = await _useCase.HandleAsync(nonExistentId, cancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(nonExistentId, cancellationToken);
 
         // Assert - Just verify it doesn't throw and handles cancellation gracefully
         result.IsFailure.Should().BeTrue();
@@ -201,11 +206,12 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
     public async Task HandleAsync_WithVariousBioLengths_ReturnsCorrectBio(string bio)
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var authorName = "Test Author";
-        var updatedAt = DateTime.UtcNow;
+        Guid userId = Guid.NewGuid();
+        string authorName = "Test Author";
+        DateTime updatedAt = DateTime.UtcNow;
 
-        var author = new Author
+        Author author = new()
+
         {
             UserId = userId,
             Name = authorName,
@@ -217,12 +223,12 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.Profile.Bio.Should().Be(bio);
     }
 
@@ -230,12 +236,13 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
     public async Task HandleAsync_WithMultipleWorks_ReturnsAllWorksInCorrectFormat()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var authorName = "Test Author";
-        var bio = "Test bio";
-        var updatedAt = DateTime.UtcNow;
+        Guid userId = Guid.NewGuid();
+        string authorName = "Test Author";
+        string bio = "Test bio";
+        DateTime updatedAt = DateTime.UtcNow;
 
-        var author = new Author
+        Author author = new()
+
         {
             UserId = userId,
             Name = authorName,
@@ -243,16 +250,17 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
             Profile = new Profile { Bio = bio }
         };
 
-        var works = new List<Story>
-        {
+        List<Story> works =
+
+        [
             new() { Title = "First Novel", Description = "A first novel", Owner = author, UpdatedAt = DateTime.UtcNow, PublishedAt = DateTime.UtcNow },
             new() { Title = "Second Novel", Description = "A second novel", Owner = author, UpdatedAt = DateTime.UtcNow, PublishedAt = DateTime.UtcNow },
             new() { Title = "Short Story Collection", Description = "A collection of short stories", Owner = author, UpdatedAt = DateTime.UtcNow, PublishedAt = DateTime.UtcNow },
             new() { Title = "Poetry Book", Description = "A book of poetry", Owner = author, UpdatedAt = DateTime.UtcNow, PublishedAt = DateTime.UtcNow },
             new() { Title = "Non-Fiction Work", Description = "A non-fiction work", Owner = author, UpdatedAt = DateTime.UtcNow, PublishedAt = DateTime.UtcNow }
-        };
+        ];
 
-        foreach (var work in works)
+        foreach (Story work in works)
         {
             author.Works.Add(work);
         }
@@ -261,16 +269,16 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.PublishedStories.Should().HaveCount(5);
 
-        var resultWorks = response.PublishedStories;
-        var workTitles = resultWorks.Select(w => w.Title).ToList();
+        IEnumerable<GetAuthor.AuthorWorkItem> resultWorks = response.PublishedStories;
+        List<string> workTitles = [.. resultWorks.Select(static w => w.Title)];
         workTitles.Should().Contain("First Novel");
         workTitles.Should().Contain("Second Novel");
         workTitles.Should().Contain("Short Story Collection");
@@ -278,19 +286,20 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
         workTitles.Should().Contain("Non-Fiction Work");
 
         // Verify all works have valid IDs
-        resultWorks.Should().OnlyContain(w => w.Id != Ulid.Empty);
+        resultWorks.Should().OnlyContain(static w => w.Id != Ulid.Empty);
     }
 
     [Fact]
     public async Task HandleAsync_WithStoryAndChapters_ReturnsOnlyStoryNotChapters()
     {
         // Arrange - This test validates the fix for the issue where chapters were being counted as separate works
-        var userId = Guid.NewGuid();
-        var authorName = "Test Author";
-        var bio = "Test bio";
-        var updatedAt = DateTime.UtcNow;
+        Guid userId = Guid.NewGuid();
+        string authorName = "Test Author";
+        string bio = "Test bio";
+        DateTime updatedAt = DateTime.UtcNow;
 
-        var author = new Author
+        Author author = new()
+
         {
             UserId = userId,
             Name = authorName,
@@ -299,7 +308,8 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
         };
 
         // Create a story with chapters
-        var story = new Story
+        Story story = new()
+
         {
             Title = "My Story",
             Description = "A story with chapters",
@@ -308,7 +318,8 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
             PublishedAt = DateTime.UtcNow
         };
 
-        var chapter1 = new Chapter
+        Chapter chapter1 = new()
+
         {
             Title = "Chapter 1",
             Owner = author,
@@ -318,7 +329,8 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
             PublishedAt = DateTime.UtcNow
         };
 
-        var chapter2 = new Chapter
+        Chapter chapter2 = new()
+
         {
             Title = "Chapter 2",
             Owner = author,
@@ -337,18 +349,18 @@ public class GetAuthorTests : BaseIntegrationTest, IConfigureServices<GetAuthorT
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
 
         // The response should only include the Story, not the Chapters
         response.PublishedStories.Should().HaveCount(1, "only the Story should be returned, not the Chapters");
-        response.PublishedStories.Should().Contain(w => w.Title == "My Story");
-        response.PublishedStories.Should().NotContain(w => w.Title == "Chapter 1");
-        response.PublishedStories.Should().NotContain(w => w.Title == "Chapter 2");
+        response.PublishedStories.Should().Contain(static w => w.Title == "My Story");
+        response.PublishedStories.Should().NotContain(static w => w.Title == "Chapter 1");
+        response.PublishedStories.Should().NotContain(static w => w.Title == "Chapter 2");
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "xUnit1013:Public method should be marked as test", Justification = "This method implements IConfigureServices<T>")]

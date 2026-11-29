@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using System.Security.Claims;
 
+using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Common;
@@ -81,38 +82,55 @@ internal sealed class CreateBook(
         ClaimsPrincipal claimsPrincipal,
         CancellationToken cancellationToken = default)
     {
-        var authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
-        if (authorResult.IsFailure) return authorResult.DomainError;
+        Result<Author> authorResult = await authorizationService.GetCurrentAuthorAsync(claimsPrincipal, cancellationToken);
+        if (authorResult.IsFailure)
+        {
+            return authorResult.DomainError;
+        }
 
-        var author = authorResult.Value;
 
-        var story = await context.Stories
+        Author author = authorResult.Value;
+
+        Story? story = await context.Stories
                                  .Include(s => s.Books)
                                  .FirstOrDefaultAsync(s => s.Id == storyId, cancellationToken);
 
         if (story is null)
+        {
+
             return Errors.StoryNotFound;
+        }
+
 
         if (story.OwnerId != author.Id)
-            return Errors.NotStoryOwner;
+        {
 
-        var sanitizedTitle = InputSanitizationService.SanitizeTitle(body.Title!);
-        var sanitizedDescription = InputSanitizationService.SanitizeDescription(body.Description!);
+            return Errors.NotStoryOwner;
+        }
+
+
+        string sanitizedTitle = InputSanitizationService.SanitizeTitle(body.Title);
+        string sanitizedDescription = InputSanitizationService.SanitizeDescription(body.Description);
 
         if (story.Books.Any(b => b.Title == sanitizedTitle))
-            return Errors.TitleExists;
-
-        var book = new Book
         {
+
+            return Errors.TitleExists;
+        }
+
+
+        Book book = new()
+        {
+
             Title = sanitizedTitle,
             Description = sanitizedDescription,
             Owner = author,
             OwnerId = author.Id,
-            StoryId = story.Id
-        };
+            StoryId = story.Id,
+            // Assign ordering: new book should be placed after existing books
+            Order = story.Books.Select(b => b.Order).DefaultIfEmpty(-1).Max() + 1
 
-        // Assign ordering: new book should be placed after existing books
-        book.Order = story.Books.Select(b => b.Order).DefaultIfEmpty(-1).Max() + 1;
+        };
 
         // Ensure owner/creator is in Authors
         if (!book.Authors.Any(a => a.Id == author.Id))
@@ -149,7 +167,7 @@ internal sealed class CreateBook(
                 ClaimsPrincipal claimsPrincipal,
                 CancellationToken cancellationToken) =>
             {
-                var result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
+                Result<CreateBookResponse> result = await useCase.HandleAsync(id, body, claimsPrincipal, cancellationToken);
 
                 return result
                     .WithLinks(created => [

@@ -1,9 +1,12 @@
+using System.Diagnostics;
+
 using FluentAssertions;
 
 using IHFiction.Data.Authors.Domain;
 using IHFiction.Data.Contexts;
 using IHFiction.FictionApi.Common;
 using IHFiction.FictionApi.Features.Discovery;
+using IHFiction.SharedKernel.Infrastructure;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,8 +33,9 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
     public async Task HandleAsync_WithPostgreSQLUlidHandling_PreservesUlidPrecision()
     {
         // Arrange - Use a dynamic ULID to avoid conflicts
-        var specificUlid = Ulid.NewUlid();
-        var author = new Author
+        Ulid specificUlid = Ulid.NewUlid();
+        Author author = new()
+
         {
             Id = specificUlid,
             UserId = Guid.NewGuid(),
@@ -43,14 +47,14 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(specificUlid, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(specificUlid, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
 
         // Verify ULID was stored and retrieved with full precision
-        var retrievedAuthor = await _dbContext.Authors.FindAsync([specificUlid], TestContext.Current.CancellationToken);
+        Author? retrievedAuthor = await _dbContext.Authors.FindAsync([specificUlid], TestContext.Current.CancellationToken);
         retrievedAuthor!.Id.Should().Be(specificUlid);
         retrievedAuthor.Id.ToString().Should().HaveLength(26); // ULID is always 26 characters
     }
@@ -59,10 +63,11 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
     public async Task HandleAsync_WithPostgreSQLTimestampPrecision_HandlesCorrectly()
     {
         // Arrange
-        var preciseTimestamp = new DateTime(2024, 1, 15, 14, 30, 25, 123, DateTimeKind.Utc)
+        DateTime preciseTimestamp = new DateTime(2024, 1, 15, 14, 30, 25, 123, DateTimeKind.Utc)
             .AddMicroseconds(456); // PostgreSQL supports microsecond precision
 
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Timestamp Test Author",
@@ -73,19 +78,19 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
 
         // Verify PostgreSQL timestamp precision is maintained
         response.UpdatedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(5));
 
         // Test that we can query with precise timestamps
-        var authorFromDb = await _dbContext.Authors
-            .Where(a => a.UpdatedAt >= DateTime.UtcNow.AddMinutes(-1))
+        Author? authorFromDb = await _dbContext.Authors
+            .Where(static a => a.UpdatedAt >= DateTime.UtcNow.AddMinutes(-1))
             .FirstOrDefaultAsync(cancellationToken: TestContext.Current.CancellationToken);
         authorFromDb.Should().NotBeNull();
     }
@@ -94,14 +99,16 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
     public async Task HandleAsync_WithPostgreSQLCaseHandling_RespectsCollation()
     {
         // Arrange
-        var author1 = new Author
+        Author author1 = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Test Author",
             Profile = new Profile { Bio = "Case sensitive test" }
         };
 
-        var author2 = new Author
+        Author author2 = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "test author", // Different case
@@ -112,22 +119,22 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act & Assert
-        var result1 = await _useCase.HandleAsync(author1.Id, TestContext.Current.CancellationToken);
-        var result2 = await _useCase.HandleAsync(author2.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result1 = await _useCase.HandleAsync(author1.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result2 = await _useCase.HandleAsync(author2.Id, TestContext.Current.CancellationToken);
 
         result1.Should().NotBeNull();
         result1.IsSuccess.Should().BeTrue();
-        var response1 = result1.Value!;
+        GetAuthor.GetAuthorResponse response1 = result1.Value!;
         result2.Should().NotBeNull();
         result2.IsSuccess.Should().BeTrue();
-        var response2 = result2.Value!;
+        GetAuthor.GetAuthorResponse response2 = result2.Value!;
 
         response1.Name.Should().Be("Test Author");
         response2.Name.Should().Be("test author");
 
         // Verify PostgreSQL case handling in queries
-        var caseQuery = await _dbContext.Authors
-            .Where(a => a.Name == "Test Author")
+        int caseQuery = await _dbContext.Authors
+            .Where(static a => a.Name == "Test Author")
             .CountAsync(cancellationToken: TestContext.Current.CancellationToken);
         caseQuery.Should().Be(1); // Should only match exact case
     }
@@ -136,7 +143,7 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
     public async Task HandleAsync_WithLargeDataSet_PerformsEfficientlyWithPostgreSQL()
     {
         // Arrange - Create a larger dataset to test PostgreSQL performance
-        var authors = new List<Author>();
+        List<Author> authors = [];
         for (int i = 0; i < 1000; i++)
         {
             authors.Add(new Author
@@ -150,17 +157,17 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
         _dbContext.Authors.AddRange(authors);
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var targetAuthor = authors[500]; // Middle author
+        Author targetAuthor = authors[500]; // Middle author
 
         // Act
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        var result = await _useCase.HandleAsync(targetAuthor.Id, TestContext.Current.CancellationToken);
+        Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(targetAuthor.Id, TestContext.Current.CancellationToken);
         stopwatch.Stop();
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.Name.Should().Be("Author 0500");
 
         // Verify PostgreSQL indexing is working efficiently
@@ -173,7 +180,8 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
     public async Task HandleAsync_WithConcurrentAccess_HandlesPostgreSQLLocking()
     {
         // Arrange
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Concurrent Test Author",
@@ -184,24 +192,23 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act - Simulate concurrent reads with separate DbContext instances
-        var tasks = Enumerable.Range(0, 10)
+        Task<Result<GetAuthor.GetAuthorResponse>>[] tasks = [.. Enumerable.Range(0, 10)
             .Select(_ => Task.Run(async () =>
             {
-                using var scope = _scope.ServiceProvider.CreateScope();
-                var dbContext = scope.ServiceProvider.GetKeyedService<FictionDbContext>(nameof(GetAuthorDatabaseSpecificTests)) ?? throw new Exception("DbContext not found");
-                var useCase = new GetAuthor(dbContext);
+                using IServiceScope scope = _scope.ServiceProvider.CreateScope();
+                FictionDbContext dbContext = scope.ServiceProvider.GetKeyedService<FictionDbContext>(nameof(GetAuthorDatabaseSpecificTests)) ?? throw new Exception("DbContext not found");
+                GetAuthor useCase = new(dbContext);
                 return await useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
-            }))
-            .ToArray();
+            }))];
 
-        var results = await Task.WhenAll(tasks);
+        Result<GetAuthor.GetAuthorResponse>[] results = await Task.WhenAll(tasks);
 
         // Assert
         results.Should().AllSatisfy(result =>
         {
             result.Should().NotBeNull();
             result.IsSuccess.Should().BeTrue();
-            var response = result.Value!;
+            GetAuthor.GetAuthorResponse response = result.Value!;
             response.Name.Should().Be("Concurrent Test Author");
         });
     }
@@ -213,10 +220,10 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
         // For now, testing that the database connection handles errors properly
 
         // Arrange - Try to cause a constraint violation scenario
-        var invalidUlid = new Ulid(); // Default/empty ULID might cause issues
+        Ulid invalidUlid = new(); // Default/empty ULID might cause issues
 
         // Act
-        var result = await _useCase.HandleAsync(invalidUlid, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(invalidUlid, TestContext.Current.CancellationToken);
 
         // Assert
         result.IsFailure.Should().BeTrue();
@@ -227,7 +234,8 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
     public async Task HandleAsync_WithPostgreSQLTextSearch_WorksCorrectly()
     {
         // Arrange
-        var author = new Author
+        Author author = new()
+
         {
             UserId = Guid.NewGuid(),
             Name = "Full Text Search Author",
@@ -238,17 +246,17 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
         await _dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
+        Result<GetAuthor.GetAuthorResponse> result = await _useCase.HandleAsync(author.Id, TestContext.Current.CancellationToken);
 
         // Assert
         result.Should().NotBeNull();
         result.IsSuccess.Should().BeTrue();
-        var response = result.Value!;
+        GetAuthor.GetAuthorResponse response = result.Value!;
         response.Profile.Bio.Should().Contain("café");
 
         // Test that PostgreSQL handles Unicode correctly
-        var unicodeQuery = await _dbContext.Authors
-            .Where(a => a.Profile.Bio!.Contains("café"))
+        Author? unicodeQuery = await _dbContext.Authors
+            .Where(static a => a.Profile.Bio!.Contains("café"))
             .FirstOrDefaultAsync(cancellationToken: TestContext.Current.CancellationToken);
         unicodeQuery.Should().NotBeNull();
     }
@@ -256,7 +264,7 @@ public class GetAuthorDatabaseSpecificTests : BaseIntegrationTest, IConfigureSer
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "xUnit1013:Public method should be marked as test", Justification = "This method implements IConfigureServices<T>")]
     public static void ConfigureServices(IServiceCollection services)
     {
-        services.AddKeyedTestFictionDbContext<GetAuthorDatabaseSpecificTests>(options =>
+        services.AddKeyedTestFictionDbContext<GetAuthorDatabaseSpecificTests>(static options =>
             options.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery));
     }
 

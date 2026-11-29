@@ -5,8 +5,10 @@ using IHFiction.Data.Contexts;
 using IHFiction.Data.Notifications.Domain;
 using IHFiction.Data.Stories.Domain;
 using IHFiction.FictionApi.Features.Following;
+using IHFiction.SharedKernel.Infrastructure;
 
 using Microsoft.EntityFrameworkCore;
+
 namespace IHFiction.UnitTests.Features.Following;
 
 public class DeviceAuthorUnfollowTests
@@ -14,8 +16,8 @@ public class DeviceAuthorUnfollowTests
     [Fact]
     public async Task HandleAsync_RemovesDevicePushSubscription_WhenLastDeviceFollowIsRemoved()
     {
-        await using var context = CreateContext();
-        var author = new Author { Id = Ulid.NewUlid(), Name = "Author" };
+        await using FictionDbContext context = CreateContext();
+        Author author = new() { Id = Ulid.NewUlid(), Name = "Author" };
         const string deviceId = "device-1";
 
         context.Authors.Add(author);
@@ -29,9 +31,9 @@ public class DeviceAuthorUnfollowTests
         });
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var useCase = new UnfollowAuthorForDevice(context);
+        UnfollowAuthorForDevice useCase = new(context);
 
-        var result = await useCase.HandleAsync(author.Id, deviceId, TestContext.Current.CancellationToken);
+        Result<UnfollowAuthorForDevice.UnfollowAuthorForDeviceResponse> result = await useCase.HandleAsync(author.Id, deviceId, TestContext.Current.CancellationToken);
 
         result.IsSuccess.Should().BeTrue();
         (await context.DeviceAuthorFollows.ToListAsync(TestContext.Current.CancellationToken)).Should().BeEmpty();
@@ -41,9 +43,10 @@ public class DeviceAuthorUnfollowTests
     [Fact]
     public async Task HandleAsync_KeepsDevicePushSubscription_WhenDeviceStillFollowsAStory()
     {
-        await using var context = CreateContext();
-        var author = new Author { Id = Ulid.NewUlid(), Name = "Author" };
-        var story = new Story
+        await using FictionDbContext context = CreateContext();
+        Author author = new() { Id = Ulid.NewUlid(), Name = "Author" };
+        Story story = new()
+
         {
             Id = Ulid.NewUlid(),
             Title = "Story",
@@ -65,9 +68,9 @@ public class DeviceAuthorUnfollowTests
         });
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var useCase = new UnfollowAuthorForDevice(context);
+        UnfollowAuthorForDevice useCase = new(context);
 
-        var result = await useCase.HandleAsync(author.Id, deviceId, TestContext.Current.CancellationToken);
+        Result<UnfollowAuthorForDevice.UnfollowAuthorForDeviceResponse> result = await useCase.HandleAsync(author.Id, deviceId, TestContext.Current.CancellationToken);
 
         result.IsSuccess.Should().BeTrue();
         (await context.DeviceAuthorFollows.ToListAsync(TestContext.Current.CancellationToken)).Should().BeEmpty();
@@ -76,7 +79,7 @@ public class DeviceAuthorUnfollowTests
 
     private static FictionDbContext CreateContext()
     {
-        var options = new DbContextOptionsBuilder<FictionDbContext>()
+        DbContextOptions<FictionDbContext> options = new DbContextOptionsBuilder<FictionDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
 

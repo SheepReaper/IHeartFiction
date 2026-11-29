@@ -8,13 +8,20 @@ internal sealed partial class RedisStartupReadinessService(
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
 
-    public Task StartAsync(CancellationToken cancellationToken) => WaitUntilAvailableAsync(
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        return WaitUntilAvailableAsync(
         async () => await redis.GetDatabase().PingAsync(),
         RetryDelay,
         cancellationToken,
         exception => LogRedisUnavailable(logger, RetryDelay.TotalSeconds, exception));
+    }
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
+
 
     internal static async Task WaitUntilAvailableAsync(
         Func<Task> probe,

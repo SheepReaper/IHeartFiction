@@ -19,8 +19,8 @@ public abstract class SortValidationAttribute(Type type) : ValidationAttribute
             return new ValidationResult("Sort must be a string or null.");
         }
 
-        var mappings = SortMappingRegistry.GetMappings(type);
-        return mappings.TryValidate(out var errors, sortParam)
+        SortMapping[] mappings = SortMappingRegistry.GetMappings(type);
+        return mappings.TryValidate(out ValidationResult? errors, sortParam)
             ? ValidationResult.Success
             : errors;
     }

@@ -1,7 +1,8 @@
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-
 using IHFiction.SharedKernel.Entities;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace IHFiction.Data.Infrastructure;
 
@@ -19,13 +20,13 @@ public sealed class CreatedAtInterceptor(TimeProvider dt) : SaveChangesIntercept
             return base.SavingChangesAsync(eventData, result, cancellationToken);
         }
 
-        var idEntries = eventData
+        IEnumerable<EntityEntry<ICreatedAt>> idEntries = eventData
             .Context
             .ChangeTracker
             .Entries<ICreatedAt>()
             .Where(e => e.State == EntityState.Added);
 
-        foreach (var entry in idEntries)
+        foreach (EntityEntry<ICreatedAt>? entry in idEntries)
         {
             entry.Entity.CreatedAt = dt.GetUtcNow().UtcDateTime;
         }
