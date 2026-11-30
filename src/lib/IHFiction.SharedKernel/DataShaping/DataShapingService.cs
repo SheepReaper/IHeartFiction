@@ -35,7 +35,7 @@ public static class DataShapingService
         ArgumentNullException.ThrowIfNull(propertyNames);
         ArgumentNullException.ThrowIfNull(writeProperties);
 
-        HashSet<string> propertyNameSet = new(propertyNames, StringComparer.OrdinalIgnoreCase);
+        HashSet<string> propertyNameSet = [with(propertyNames, StringComparer.OrdinalIgnoreCase)];
         RegisteredPropertyNames[typeof(TItem)] = propertyNameSet;
 
         ObjectShapers[typeof(TItem)] = (obj, fieldSet) =>
