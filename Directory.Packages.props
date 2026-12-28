@@ -104,5 +104,8 @@
   <ItemGroup Label="Temporary security overrides">
     <!-- DataProtection and Microsoft.Build.Tasks.Core bring in vulnerable cryptography packages. -->
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="11.0.0" />
+    <!-- Transitive pins: IdentityModel brings Bcl.Cryptography 10.0.14 (GHSA-jhxf-6qff-p2jg); Aspire.Hosting brings YamlDotNet 18.1.0 (GHSA-r5w3-c3gf-w53h). -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 </Project>
