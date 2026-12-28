@@ -189,3 +189,10 @@ Use `aspire do push -o infra -v` only when intentionally pushing images.
 - **Why it is needed:** The project bypasses the EF abstraction for MongoDB operations and uses the MongoDB driver directly where needed. The `MongoDB.EntityFrameworkCore` package remains installed primarily for `ObjectIdJsonConverter`, which keeps `ObjectId` serialization consistent when MongoDB identifiers flow through PostgreSQL-backed entities and JSON APIs.
 - **Tradeoff:** Data access patterns differ between PostgreSQL and MongoDB, and the dependency remains even though most MongoDB data access avoids EF Core.
 - **Removal criteria:** Remove when either MongoDB.EntityFrameworkCore fully supports the repo's EF Core version and desired async/query behavior, or the project replaces the needed converter with an internal `ObjectIdJsonConverter` and can drop the package.
+
+## Temporary Bcl.Cryptography and YamlDotNet security overrides
+
+- **Location:** `Directory.Packages.props` (`Microsoft.Bcl.Cryptography`, `YamlDotNet`), with direct references in SharedWeb, FictionApi, and AppHost.
+- **Symptom:** restore fails with NU1903 for `Microsoft.Bcl.Cryptography` 10.0.14 ([GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg)) and `YamlDotNet` 18.1.0 ([GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h)).
+- **Cause:** `Microsoft.IdentityModel.Tokens` (via Aspire.Keycloak.Authentication/JwtBearer) and `Aspire.Hosting` (via KubernetesClient) resolve the vulnerable versions transitively.
+- **Removal criteria:** upstream parents resolve patched versions (Bcl.Cryptography >= 10.0.16/11.0.1, YamlDotNet >= 18.1.2) without the overrides. Verify with `dotnet restore` and `dotnet list package --vulnerable --include-transitive`.

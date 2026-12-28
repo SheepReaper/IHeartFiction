@@ -43,5 +43,6 @@
   <ItemGroup Label="Temporary security overrides">
     <!-- Data's framework pruning does not cover this consumer; see .agents/WORKAROUNDS.md. -->
     <PackageReference Include="System.Security.Cryptography.Xml" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
 </Project>
