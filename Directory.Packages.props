@@ -37,7 +37,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
     <!-- Retain the existing MSBuild patch line; the framework upgrade does not require updating build tasks. -->
-    <PackageVersion Include="Microsoft.Build.Tasks.Core" Version="[18.13.1,18.10.0)" />
+    <PackageVersion Include="Microsoft.Build.Tasks.Core" Version="[18.13.1,18.14.0)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
