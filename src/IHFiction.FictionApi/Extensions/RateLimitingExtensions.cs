@@ -60,7 +60,7 @@ internal static partial class RateLimitingExtensions
                         .CreateLogger("IHFiction.FictionApi.RateLimiting")
                         .RateLimitRejected(
                             context.GetEndpoint()?.DisplayName ?? context.Request.Path.Value ?? string.Empty,
-                            context.Request.Method.Replace("\r", string.Empty).Replace("\n", string.Empty));
+                            context.Request.Method.Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", string.Empty, StringComparison.Ordinal));
 
                     ProblemDetails problem = new()
 
