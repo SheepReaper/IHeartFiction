@@ -36,8 +36,6 @@
     <PackageVersion Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
-    <!-- Retain the existing MSBuild patch line; the framework upgrade does not require updating build tasks. -->
-    <PackageVersion Include="Microsoft.Build.Tasks.Core" Version="[18.13.1,18.14.0)" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -102,7 +100,7 @@
   </ItemGroup>
   <!-- Temporary dependency security overrides; removal criteria live in .agents/WORKAROUNDS.md. -->
   <ItemGroup Label="Temporary security overrides">
-    <!-- DataProtection and Microsoft.Build.Tasks.Core bring in vulnerable cryptography packages. -->
+    <!-- DataProtection brings in vulnerable cryptography packages. -->
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="11.0.1" />
     <!-- Transitive pins: IdentityModel brings Bcl.Cryptography 10.0.14 (GHSA-jhxf-6qff-p2jg); Aspire.Hosting brings YamlDotNet 18.1.0 (GHSA-r5w3-c3gf-w53h). -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
